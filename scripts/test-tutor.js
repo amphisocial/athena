@@ -110,9 +110,9 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('tutor AI calls share a site-wide budget', /TUTOR_AI_PER_MINUTE/.test(server) && /TUTOR_AI_PER_DAY/.test(server) && /tutorCalls\.push/.test(server));
 
   console.log('\nAI provider choice');
-  ok('Groq is a provider, picked first when its key is set', /provider === 'groq'\) return callGroq\(prompt\)/.test(server)
+  ok('Groq is a provider, picked first when its key is set', /provider === 'groq'\) text = await callGroq\(full\)/.test(server)
     && server.indexOf("if (process.env.GROQ_API_KEY) return 'groq'") < server.indexOf("if (process.env.GEMINI_API_KEY) return 'gemini'"));
-  ok('AI_PROVIDER=gemini still selects Gemini', /google: 'gemini', gemini: 'gemini'/.test(server) && /provider === 'gemini'\) return callGemini\(prompt\)/.test(server));
+  ok('AI_PROVIDER=gemini still selects Gemini', /google: 'gemini', gemini: 'gemini'/.test(server) && /provider === 'gemini'\) text = await callGemini\(full\)/.test(server));
   ok('no retired Gemini 1.5 default', !/gemini-1\.5/.test(server));
   ok('every text feature goes through callProviderRaw', !/text = await call(Claude|Gemini|OpenAI)\(prompt\)/.test(server));
 
@@ -154,6 +154,24 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
     try { await g.callGroq('hi'); } catch (e) { msg = e.message; }
     ok('a bad key is reported, not hidden by retries', msg === 'Invalid API Key' && g.asked.length === 1);
   }
+
+  // AI math reaches students as plain math, not LaTeX code.
+  console.log('\nPlain math');
+  const { plainMath, plainMathReply } = require('../server/plain-math');
+  const pm = [
+    ['\\(\\sqrt{2}\\)', '√2'], ['\\(\\pi\\)', 'π'], ['\\(\\frac{7}{9}\\)', '7/9'], ['\\(e\\)', 'e'],
+    ['Solve \\(x^2 + 3x - 4 = 0\\)', 'Solve x² + 3x - 4 = 0'], ['\\frac{a+b}{2c}', '(a+b)/(2c)'],
+    ['\\(\\sqrt[3]{27} = 3\\)', '∛27 = 3'], ['\\(90^\\circ\\)', '90°'], ['\\(\\sin\\theta = \\frac{3}{5}\\)', 'sin θ = 3/5'],
+    ['\\(\\mathbb{Q}\\)', 'ℚ'], ['2^{-3} = \\frac{1}{8}', '2⁻³ = 1/8'], ['\\(10\\%\\)', '10%'],
+    ['It costs $5 and $10.', 'It costs $5 and $10.'], ['Plain words, no math.', 'Plain words, no math.']
+  ];
+  const wrong = pm.filter(([input, want]) => plainMath(input) !== want).map(([input, want]) => `${input} -> ${plainMath(input)} (want ${want})`);
+  ok('LaTeX turns into plain math, other text is untouched', !wrong.length, wrong.join('; '));
+  const reply = plainMathReply(JSON.stringify({ cards: [{ front: 'Which is rational?', choices: ['\\(\\sqrt{2}\\)', '\\(\\frac{7}{9}\\)'], imageUrl: 'https://x/a_{1}.png' }] }));
+  const card = JSON.parse(reply).cards[0];
+  ok('quiz choices in an AI reply are cleaned and stay valid JSON', card.choices.join('|') === '√2|7/9' && card.imageUrl === 'https://x/a_{1}.png');
+  ok('every AI feature gets the plain-math rule and cleaning', /const full = `\$\{prompt\}\\n\\n\$\{PLAIN_MATH_RULE\}`/.test(server) && /return plainMathReply\(text\)/.test(server));
+  ok('sets saved before the fix are shown as plain math', /cards: plainMathDeep\(set\.cards/.test(server) && /cards: plainMathDeep\(s\.cards/.test(server) && /toBank = \(s\) => plainMathDeep/.test(server));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -169,6 +169,7 @@ const db = require('./db');
 // The public "Learning" catalog (Massachusetts topics by grade & subject).
 // Its own typed table, seeded from curriculum-data.js after db.init().
 const curriculum = require('./curriculum');
+const { plainMathDeep, plainMathReply, PLAIN_MATH_RULE } = require('./plain-math');
 
 // ensureStore is now a no-op kept for the few places that call it; the DB
 // schema is created by db.init() at boot.
@@ -1020,12 +1021,17 @@ async function askVisionAI({ instructions, imageDataUrl }) {
 // If AI_PROVIDER is unset, the first provider with an API key configured wins.
 // Provider-agnostic raw call used by the notes/quiz module - same routing
 // as generateWithProvider but returns the raw model text for JSON parsing.
+// Every reply is passed through plainMathReply, so math a model writes as
+// LaTeX (\frac{7}{9}) reaches students as plain math (7/9).
 async function callProviderRaw(prompt) {
   const provider = resolveProvider();
-  if (provider === 'groq') return callGroq(prompt);
-  if (provider === 'gemini') return callGemini(prompt);
-  if (provider === 'openai') return callOpenAI(prompt);
-  return callClaude(prompt);
+  const full = `${prompt}\n\n${PLAIN_MATH_RULE}`;
+  let text;
+  if (provider === 'groq') text = await callGroq(full);
+  else if (provider === 'gemini') text = await callGemini(full);
+  else if (provider === 'openai') text = await callOpenAI(full);
+  else text = await callClaude(full);
+  return plainMathReply(text);
 }
 
 function resolveProvider() {
@@ -1811,7 +1817,9 @@ const getSet = (req, res) => {
   const store = readStore();
   const set = store.quizlets.find((candidate) => candidate.id === req.params.id);
   if (!userCanReadQuizlet(req.user, set, store)) return res.status(404).json({ error: 'Study set not found.' });
-  res.json({ set, quizlet: set });
+  // Sets made before the plain-math fix may still hold LaTeX; show it as math.
+  const shown = { ...set, title: plainMathDeep(set.title), cards: plainMathDeep(set.cards || []) };
+  res.json({ set: shown, quizlet: shown });
 };
 
 const deleteSet = (req, res) => {
@@ -1915,7 +1923,7 @@ app.get('/api/live/question-banks', requireUser, (req, res) => {
   }
   const haveContext = Boolean(ctxTopicId || ctxTopic);
 
-  const toBank = (s) => ({
+  const toBank = (s) => plainMathDeep({
     id: s.id, title: s.title || 'Untitled set',
     subject: s.subject || s.category || '', topic: s.topic || '',
     owned: true, creator: 'You',
@@ -2283,7 +2291,7 @@ app.get('/api/public/lesson/:id', (req, res) => {
   const s = store.quizlets.find((x) => (x.shareToken === key || (x.id === key && x.public)) && (x.public || x.shared || x.isLive));
   if (!s) return res.status(404).json({ error: 'This lesson is not available.' });
   res.json({
-    set: { id: s.id, title: s.title, cards: s.cards || [], format: s.format,
+    set: { id: s.id, title: plainMathDeep(s.title), cards: plainMathDeep(s.cards || []), format: s.format,
       subject: s.subject || '', grade: s.grade || '', topic: s.topic || '',
       isLive: Boolean(s.isLive), creator: creatorName(store, s.ownerId), rating: ratingSummary(s) }
   });
