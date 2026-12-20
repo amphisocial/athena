@@ -65,7 +65,7 @@ main() {
   # ---- 2. backup --------------------------------------------------------
   local ts backup
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
-  backup="$STATE_DIR/backups/athena-$ts.tgz"
+  backup="$STATE_DIR/backups/athena-$ts-$$.tgz"
   tar -czf "$backup" --exclude=./node_modules --exclude=./.git --exclude=./.env -C "$APP_DIR" .
   ls -1t "$STATE_DIR"/backups/athena-*.tgz | tail -n +6 | xargs -r rm -f
   echo "Backed up the current code to $backup"
@@ -106,9 +106,10 @@ Put the changes on GitHub (or undo them), then deploy again. Nothing was changed
     git -C "$SRC_DIR" fetch -q origin "$BRANCH"
     prev="$(cat "$STATE_DIR/deployed-sha" 2>/dev/null || true)"
     new="$(git -C "$SRC_DIR" rev-parse "origin/$BRANCH")"
-    # Overwrites the files that are in the repo; leaves .env, node_modules
-    # and anything else that only exists on the server alone.
-    git -C "$SRC_DIR" archive "$new" | tar -x -C "$APP_DIR"
+    # Overwrites the files that are in the repo and removes the ones main
+    # deleted; leaves .env, node_modules and anything else that only exists
+    # on the server alone.
+    copy_version "$prev" "$new"
   fi
   cd "$APP_DIR"
   echo "Deploying $(git_line "$new") (was ${prev:-unknown}) by $mode"
@@ -143,7 +144,7 @@ put_back_previous() {
   if [ "$mode" = git ]; then
     git reset -q --hard "$prev"
   else
-    git -C "$SRC_DIR" archive "$prev" | tar -x -C "$APP_DIR"
+    copy_version "$new" "$prev"
   fi
   install_deps || true
   pm2 restart "$PM2_NAME" >/dev/null || true
@@ -151,6 +152,17 @@ put_back_previous() {
     fail "$why, so the previous version ($prev) is running again."
   fi
   fail "$why, and the previous version isn't healthy either. The code backup is $backup."
+}
+
+# Copy mode: put version $2 of the repo's files into APP_DIR, and remove the
+# files that exist in version $1 but not in $2.
+copy_version() {
+  local from="$1" to="$2"
+  if [ -n "$from" ] && git -C "$SRC_DIR" cat-file -e "$from^{commit}" 2>/dev/null; then
+    git -C "$SRC_DIR" diff -z --name-only --no-renames --diff-filter=D "$from" "$to" \
+      | (cd "$APP_DIR" && xargs -0 -r rm -f --)
+  fi
+  git -C "$SRC_DIR" archive "$to" | tar -x -C "$APP_DIR"
 }
 
 fail() { echo "DEPLOY FAILED: $*" >&2; exit 1; }

@@ -61,6 +61,16 @@ The app requires Postgres (`DATABASE_URL`) to boot. AI keys, Stripe, Google
 OAuth and SMTP are optional locally — features that need them degrade or no-op
 without them.
 
+## Deploy
+
+Every merge to `main` deploys itself: `.github/workflows/deploy.yml` runs the
+tests, then SSHes into the server and runs `deploy/redeploy.sh`, which updates
+`/opt/apps/athena` in place, runs `npm install` when dependencies changed,
+restarts pm2 `athenabot` and checks `/api/health` (putting the previous
+version back if the check fails). The setup (secrets `EC2_HOST`,
+`EC2_SSH_KEY`, optional variable `EC2_USER`) is described at the top of the
+workflow. To deploy by hand on the server: `bash deploy/redeploy.sh`.
+
 ## Deploy / cutover
 
 Full step-by-step (external dashboards, env, nginx+WebSocket, pm2, verification,
