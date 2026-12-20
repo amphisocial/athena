@@ -1,0 +1,44 @@
+# Temporary, read-only: looks at how Athena runs on the server so a failed
+# deploy can be explained. Runs only on this branch; changes nothing.
+name: Diagnose Athena server (temporary)
+on:
+  push:
+    branches: [claude/project-thread-q8xl0h]
+    paths: [.github/workflows/diagnose-athena.yml]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Look (read-only)
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
+        run: |
+          mkdir -p ~/.ssh; install -m 600 /dev/null ~/.ssh/k; printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/k
+          echo "user var set: ${{ vars.EC2_USER != '' }}" > out.txt
+          ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$EC2_USER@$EC2_HOST" 'bash -s' >> out.txt 2>&1 <<'REMOTE' || echo "ssh exit $?" >> out.txt
+          exec </dev/null
+          echo "whoami: $(whoami) home: $HOME"
+          export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null && echo "nvm: yes"
+          export PATH="$PATH:$HOME/.local/bin:/usr/local/bin"
+          for c in git node npm pm2 curl tar flock; do echo "$c: $(command -v $c || echo MISSING)"; done
+          echo "node: $(node -v 2>&1)"
+          echo "pm2 list (this user):"; pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{for(const p of JSON.parse(s.slice(s.indexOf("["))))console.log("  ",p.name,p.pm2_env.status,p.pm2_env.pm_cwd,"PORT="+(p.pm2_env.PORT||""))}catch(e){console.log("  (none or unreadable)")}})'
+          echo "processes running server.js / pm2:"; ps -eo user:12,pid,cmd | grep -E "server/server.js|PM2|pm2" | grep -v grep | cut -c1-160
+          echo "app dir:"; ls -ld /opt/apps/athena /opt/apps/athena/.git /opt/apps/athena/node_modules /opt/apps/athena/.env 2>&1 | sed 's/^/  /'
+          echo "writable by me: $([ -w /opt/apps/athena ] && echo yes || echo no)"
+          if [ -d /opt/apps/athena/.git ]; then cd /opt/apps/athena
+            echo "git owner check: $(git status --porcelain --untracked-files=no 2>&1 | head -20 | tr '\n' ';')"
+            echo "git remote: $(git remote get-url origin 2>&1)"; echo "git head: $(git log -1 --format='%h %s %ci' 2>&1)"; echo "branch: $(git branch --show-current 2>&1)"
+          fi
+          echo "sudo -n: $(sudo -n true 2>&1 && echo yes || echo no)"
+          echo "~/.athena-deploy: $(ls -la ~/.athena-deploy 2>&1 | tr '\n' ';')"
+          echo "free: $(free -m | awk 'NR==2{print $2" MB total, "$7" MB available"}')"
+          REMOTE
+          rm -f ~/.ssh/k
+          msg=$(sed 's/%/%25/g' out.txt | sed 's/::/: :/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=athena server::$msg"
