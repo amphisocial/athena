@@ -41,7 +41,6 @@ jobs:
           REMOTE
           echo "lines: $(wc -l < out.txt)" >> out.txt
           rm -f ~/.ssh/k
-          echo "::notice title=stderr tail::$(grep -v -E '^[ IOT:]*$|^\*\*' err.txt | tail -n 4 | tr '\n' '|' | sed 's/::/: :/g')"
-          n=0; while IFS= read -r line; do n=$((n+1)); [ $n -le 9 ] && echo "::notice title=line $n::$(printf '%s' "$line" | sed 's/::/: :/g')"; done < out.txt
-          msg=$(tail -n +2 out.txt | sed 's/%/%25/g'  | sed 's/::/: :/g' | awk '{printf "%s%%0A", $0}')
-          echo "::notice title=athena server::$msg"
+      - run: sed -n '10,19p' out.txt | while IFS= read -r l; do echo "::notice title=b::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+      - run: sed -n '20,29p' out.txt | while IFS= read -r l; do echo "::notice title=c::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+      - run: sed -n '30,39p' out.txt | while IFS= read -r l; do echo "::notice title=d::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
