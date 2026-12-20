@@ -41,6 +41,9 @@ jobs:
           REMOTE
           echo "lines: $(wc -l < out.txt)" >> out.txt
           rm -f ~/.ssh/k
-      - run: sed -n '10,19p' out.txt | while IFS= read -r l; do echo "::notice title=b::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
-      - run: sed -n '20,29p' out.txt | while IFS= read -r l; do echo "::notice title=c::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
-      - run: sed -n '30,39p' out.txt | while IFS= read -r l; do echo "::notice title=d::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+      - run: |
+          sed -n '10,19p' out.txt | while IFS= read -r l; do echo "::notice title=b::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+      - run: |
+          sed -n '20,29p' out.txt | while IFS= read -r l; do echo "::notice title=c::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+      - run: |
+          sed -n '30,39p' out.txt | while IFS= read -r l; do echo "::notice title=d::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
