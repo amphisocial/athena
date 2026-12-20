@@ -1,0 +1,19 @@
+# Temporary, read-only: checks the live homepage from a GitHub runner.
+name: Check live site (temporary)
+on:
+  push:
+    branches: [claude/project-thread-q8xl0h]
+    paths: [.github/workflows/check-live.yml]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for u in https://athenabot.ai/ https://www.athenabot.ai/; do
+            p=$(curl -s --max-time 15 "$u")
+            echo "::notice title=$u::h1=$(printf '%s' "$p" | grep -o '<h1>.*</h1>' | head -1 | sed 's/::/: :/g') | $(printf '%s' "$p" | grep -o '<title>[^<]*' | head -1)"
+          done
+          echo "::notice title=health::$(curl -s --max-time 10 https://athenabot.ai/api/health)"
