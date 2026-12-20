@@ -116,6 +116,45 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('no retired Gemini 1.5 default', !/gemini-1\.5/.test(server));
   ok('every text feature goes through callProviderRaw', !/text = await call(Claude|Gemini|OpenAI)\(prompt\)/.test(server));
 
+  // Run the real Groq code against a fake Groq: a retired model must not stop the owl.
+  console.log('\nGroq models');
+  const groqSrc = server.slice(server.indexOf('const GROQ_TEXT_MODELS'), server.indexOf('async function callGroqVision'));
+  const makeGroq = (replies) => {
+    const asked = [];
+    const fakeFetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      asked.push(body);
+      const r = replies[body.model] || { status: 404, error: `The model \`${body.model}\` does not exist` };
+      return { ok: !r.error, status: r.status || 200, json: async () => (r.error ? { error: { message: r.error } } : { choices: [{ message: { content: r.content } }] }) };
+    };
+    const fn = new Function('fetch', 'process', 'console', `${groqSrc}; return callGroq;`)(fakeFetch, { env: { GROQ_API_KEY: 'test' } }, { warn() {} });
+    return { callGroq: fn, asked };
+  };
+  {
+    const g = makeGroq({ 'openai/gpt-oss-120b': { content: '{"a":1}' } });
+    const out = await g.callGroq('hi');
+    ok('defaults to a model Groq still offers', out === '{"a":1}' && g.asked[0].model === 'openai/gpt-oss-120b' && !/llama-3\.3/.test(server));
+    ok('gpt-oss keeps its reasoning out of the reply', g.asked[0].include_reasoning === false && g.asked[0].reasoning_effort === 'low' && !('reasoning_format' in g.asked[0]));
+  }
+  {
+    const g = makeGroq({ 'openai/gpt-oss-120b': { status: 429, error: 'Rate limit reached' }, 'qwen/qwen3.8-27b': { content: '<think>x</think>{"b":2}' } });
+    const out = await g.callGroq('hi');
+    ok('a busy model hands over to the next one', out === '{"b":2}' && g.asked.map((b) => b.model).join() === 'openai/gpt-oss-120b,qwen/qwen3.8-27b');
+    ok('qwen hides its reasoning in JSON mode', g.asked[1].reasoning_format === 'hidden');
+  }
+  {
+    const g = makeGroq({});
+    let msg = '';
+    try { await g.callGroq('hi'); } catch (e) { msg = e.message; }
+    ok('when every model is gone the error says so', /does not exist/.test(msg) && g.asked.length === 3);
+  }
+  {
+    const g = makeGroq({ 'openai/gpt-oss-120b': { status: 401, error: 'Invalid API Key' } });
+    let msg = '';
+    try { await g.callGroq('hi'); } catch (e) { msg = e.message; }
+    ok('a bad key is reported, not hidden by retries', msg === 'Invalid API Key' && g.asked.length === 1);
+  }
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

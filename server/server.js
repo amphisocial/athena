@@ -801,28 +801,69 @@ async function callOpenAI(prompt) {
 
 // Groq: free tier, no card needed, runs open models; OpenAI-compatible API.
 // GROQ_MODEL picks the text model; GROQ_VISION_MODEL the one that can see
-// whiteboard snapshots.
+// whiteboard snapshots. Groq retires models and limits each one separately,
+// so when a model is gone or busy the next one in the list is tried.
+const GROQ_TEXT_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+const groqGoneModels = new Set();
+
+function groqTextModels() {
+  const list = [process.env.GROQ_MODEL, ...GROQ_TEXT_MODELS].filter(Boolean);
+  const unique = [...new Set(list)];
+  const live = unique.filter((m) => !groqGoneModels.has(m));
+  return live.length ? live : unique;
+}
+
+// Reasoning models think before they answer; keep that short and out of the
+// reply so the reply is only the JSON.
+function groqReasoningOptions(model) {
+  if (/^openai\/gpt-oss/.test(model)) return { include_reasoning: false, reasoning_effort: 'low' };
+  if (/^qwen\/qwen3/.test(model)) return { reasoning_format: 'hidden', reasoning_effort: 'none' };
+  return {};
+}
+
+function groqModelGone(status, message) {
+  return status === 404 || /does not exist|decommissioned|deprecated|do not have access|model_not_found/i.test(message || '');
+}
+
 async function callGroq(prompt) {
   if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured.');
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-      messages: [
-        { role: 'system', content: 'Return strict JSON only. Do not include markdown.' },
-        { role: 'user', content: prompt }
-      ],
-      temperature: 0.3,
-      response_format: { type: 'json_object' }
-    })
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error?.message || `Groq request failed (${response.status}).`);
-  return payload.choices?.[0]?.message?.content || '';
+  let lastError;
+  for (const model of groqTextModels()) {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: 'Return strict JSON only. Do not include markdown.' },
+          { role: 'user', content: prompt }
+        ],
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
+        ...groqReasoningOptions(model)
+      })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (response.ok) {
+      return (payload.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    }
+    const message = payload.error?.message || `Groq request failed (${response.status}).`;
+    lastError = new Error(message);
+    if (groqModelGone(response.status, message)) {
+      groqGoneModels.add(model);
+      console.warn(`[ai] Groq model ${model} is unavailable, trying the next one: ${message}`);
+      continue;
+    }
+    if (response.status === 429) {
+      console.warn(`[ai] Groq model ${model} is busy, trying the next one.`);
+      continue;
+    }
+    throw lastError;
+  }
+  throw lastError || new Error('No Groq model is available.');
 }
 
 async function callGroqVision(instructions, imageDataUrl) {
