@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/img/boardsy-logo.png?v=boardsy13" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7fb" />
+  <title>Learn with Athena | Boardsy</title>
+  <meta name="description" content="One idea at a time. Athena the owl explains it, you drag the sliders and watch it move, then check you've got it." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/learn.css?v=learn1" />
+</head>
+<body data-page="learn">
+  <div class="lx-app" id="app">
+    <!-- ================= HOME ================= -->
+    <section class="lx-view" id="homeView" hidden>
+      <header class="lx-top">
+        <a class="lx-brand" href="/" aria-label="Boardsy home"><img src="/img/boardsy-logo.svg?v=boardsy13" alt="" /><span>Boardsy</span></a>
+        <div class="lx-streak" id="streakPill" title="Days in a row">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5-1.5 5-1.5 7.5 0 1.4 1 2.5 2.3 2.5 1.6 0 2.4-1.3 2.2-3.3C17.6 10.6 19 13 19 15.5 19 19.1 15.9 22 12 22s-7-2.9-7-6.5C5 10 11 7.5 12 2z"/></svg>
+          <b id="streakCount">0</b>
+        </div>
+      </header>
+
+      <div class="lx-hello">
+        <div class="lx-owl-sm" data-owl></div>
+        <div>
+          <p class="lx-hello-hi" id="helloLine">Hi! Ready for today's idea?</p>
+          <button class="lx-chip" id="gradeChip" type="button">Grade <span id="gradeLabel">—</span> ▾</button>
+        </div>
+      </div>
+
+      <div class="lx-seg" role="tablist" aria-label="Subject">
+        <button role="tab" data-subject="math" aria-selected="true">Math</button>
+        <button role="tab" data-subject="science" aria-selected="false">Science</button>
+      </div>
+
+      <article class="lx-today" id="todayCard">
+        <p class="lx-kicker">Today's idea</p>
+        <h1 id="todayTitle">Loading…</h1>
+        <p class="lx-sub" id="todayStrand"></p>
+        <button class="lx-btn lx-btn-big" id="todayStart" type="button">Start</button>
+      </article>
+
+      <div id="keepGoing" class="lx-keep" hidden>
+        <h2>Keep going</h2>
+        <div class="lx-keep-row" id="keepRow"></div>
+      </div>
+
+      <details class="lx-all" id="allTopics">
+        <summary><span>All topics</span> <span class="lx-count" id="doneCount"></span></summary>
+        <div id="strandList"></div>
+      </details>
+      <p class="lx-foot"><a href="/library" id="libraryLink">My library</a> · <a href="/teach">I'm a teacher</a></p>
+    </section>
+
+    <!-- ================= TOPIC ================= -->
+    <section class="lx-view lx-topic" id="topicView" hidden>
+      <header class="lx-bar">
+        <button class="lx-icon" id="backBtn" type="button" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div class="lx-bar-title"><small id="topicMeta"></small><span id="topicTitle"></span></div>
+        <button class="lx-icon" id="soundBtn" type="button" aria-label="Turn voice off" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12"/><path class="off" d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"/></svg>
+        </button>
+      </header>
+
+      <div class="lx-stage">
+        <div class="lx-board" id="board">
+          <div class="lx-board-text" id="boardText"></div>
+          <div class="lx-viz" id="viz" hidden></div>
+          <p class="lx-caption" id="caption" hidden></p>
+        </div>
+
+        <div class="lx-tutor">
+          <div class="lx-owl" id="owl" data-owl></div>
+          <div class="lx-bubble" id="bubble" aria-live="polite">
+            <p id="sayText">Tap <b>Explain it</b> and I'll walk you through it.</p>
+            <div class="lx-dots" id="dots"></div>
+          </div>
+        </div>
+
+        <div class="lx-controls" id="controls">
+          <button class="lx-btn lx-btn-ghost" id="prevBtn" type="button" hidden>Back</button>
+          <button class="lx-btn lx-btn-big" id="nextBtn" type="button">Explain it</button>
+        </div>
+
+        <div class="lx-check" id="checkCard" hidden>
+          <p class="lx-kicker">Quick check</p>
+          <h2 id="checkQ"></h2>
+          <div class="lx-choices" id="checkChoices"></div>
+          <div class="lx-reveal" id="checkReveal" hidden>
+            <button class="lx-btn lx-btn-ghost" id="revealBtn" type="button">Show answer</button>
+            <p class="lx-answer" id="revealText" hidden></p>
+            <div class="lx-selfrate" id="selfRate" hidden>
+              <button class="lx-btn" data-got="yes" type="button">I got it</button>
+              <button class="lx-btn lx-btn-ghost" data-got="no" type="button">Not yet</button>
+            </div>
+          </div>
+          <p class="lx-why" id="checkWhy" hidden></p>
+        </div>
+
+        <div class="lx-done" id="doneCard" hidden>
+          <div class="lx-done-flame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5-1.5 5-1.5 7.5 0 1.4 1 2.5 2.3 2.5 1.6 0 2.4-1.3 2.2-3.3C17.6 10.6 19 13 19 15.5 19 19.1 15.9 22 12 22s-7-2.9-7-6.5C5 10 11 7.5 12 2z"/></svg><b id="doneStreak">1</b></div>
+          <h2 id="doneTitle">Nice work!</h2>
+          <p id="doneSub">That's today's idea done.</p>
+          <button class="lx-btn lx-btn-big" id="nextTopicBtn" type="button">Next idea</button>
+          <button class="lx-btn lx-btn-ghost" id="homeBtn" type="button">Home</button>
+        </div>
+
+        <div class="lx-help">
+          <button class="lx-lost" id="lostBtn" type="button">I'm lost</button>
+          <form class="lx-ask" id="askForm" autocomplete="off">
+            <input id="askInput" type="text" maxlength="300" placeholder="Ask Athena about this…" aria-label="Ask Athena a question about this topic" />
+            <button class="lx-icon lx-send" type="submit" aria-label="Ask">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- grade picker -->
+    <dialog class="lx-dialog" id="gradeDialog">
+      <div class="lx-owl-sm" data-owl></div>
+      <h2>What grade are you in?</h2>
+      <div class="lx-grades" id="gradeGrid"></div>
+    </dialog>
+  </div>
+
+  <script src="/learn-avatar.js?v=learn1"></script>
+  <script src="/learn-viz.js?v=learn1"></script>
+  <script src="/learn.js?v=learn1"></script>
+</body>
+</html>

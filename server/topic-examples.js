@@ -601,10 +601,17 @@ const LIB = {
 };
 
 // ---- title → concept key ----------------------------------------------------
-function detectKey(title) {
+// Science titles are matched against the science patterns first, so a title
+// like "Cell structure and function" isn't mistaken for the math idea of a
+// function. Without a subject, math is tried first (the original behaviour).
+function detectKey(title, subject) {
   const t = String(title || '').toLowerCase();
   const has = (...ks) => ks.some((k) => t.includes(k));
+  if (String(subject || '').toLowerCase() === 'science') return detectScience(t, has) || detectMath(t, has);
+  return detectMath(t, has) || detectScience(t, has);
+}
 
+function detectMath(t, has) {
   // math (order: specific → general)
   if (has('order of operations')) return 'order_ops';
   if (has('unlike denominator') || has('add and subtract fraction') || has('add and subtract mixed')) return 'frac_addsub';
@@ -619,7 +626,7 @@ function detectKey(title) {
   if (has('scientific notation')) return 'scientific_notation';
   if (has('absolute value')) return 'abs_value';
   if (has('integer') || has('negative number')) return 'integers';
-  if (has('unit rate') || has('ratio')) return 'ratios';
+  if (has('unit rate') || /\bratios?\b/.test(t)) return 'ratios'; // whole word, so not "rational"
   if (has('proportional') || has('proportion') || has('constant of proportionality')) return 'proportion';
   if (has('percent')) return 'percent';
   if (has('system of') || has('systems of')) return 'systems';
@@ -647,7 +654,10 @@ function detectKey(title) {
   if (has('transformation') || has('congruence') || has('similarity') || has('dilation') || has('rigid transformation')) return 'transformations';
   if (has('trigonometry') || has('sine') || has('cosine') || has('tangent') || has('right-triangle')) return 'trig';
   if (has('circle') || has('inscribed') || has('central angle') || has('arc length')) return 'circle_geo';
+  return null;
+}
 
+function detectScience(t, has) {
   // science
   if (has("newton's law") || has('newtons law') || has('newton')) return 'newtons_laws';
   if (has('balanced and unbalanced') || (has('force') && !has('reinforce'))) return 'forces';
@@ -732,9 +742,9 @@ List 3–4 practice problems on ${lower}, easy → challenge (include answers in
 function buildContent({ grade, subject, title, strand, standard }) {
   const head = [gradeText(grade), cap(String(subject || '').toLowerCase()), strand].filter(Boolean).join(' · ')
     + (standard ? ` · ${standard}` : '');
-  const key = detectKey(title);
+  const key = detectKey(title, subject);
   if (key && LIB[key]) return assemble(title, head, LIB[key]);
   return genericSlides(title, head, subject);
 }
 
-module.exports = { buildContent, detectKey };
+module.exports = { buildContent, detectKey, LIB };

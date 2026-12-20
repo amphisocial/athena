@@ -9,14 +9,15 @@
     "dev": "NODE_ENV=development node server/server.js",
     "build:lessons": "node scripts/build-lesson-pages.js",
     "migrate": "node scripts/migrate-to-postgres.js",
-    "test": "npm run test:graph && npm run test:board",
+    "test": "npm run test:graph && npm run test:board && npm run test:tutor",
     "test:graph": "node scripts/test-graphdemo.js",
     "test:board": "node scripts/test-board-ui.js",
     "test:db": "node scripts/test-db-layer.js",
     "test:membership": "node scripts/test-membership.js",
     "test:marketing": "node scripts/smoke-marketing.js",
     "test:activities": "node scripts/test-live-activities.js && node scripts/test-live-activities-ws.js && node scripts/test-live-activities-wiring.js",
-    "test:all": "npm run test:graph && npm run test:board && npm run test:db && npm run test:membership && npm run test:marketing && npm run test:activities"
+    "test:all": "npm run test:graph && npm run test:board && npm run test:tutor && npm run test:db && npm run test:membership && npm run test:marketing && npm run test:activities",
+    "test:tutor": "node scripts/test-tutor.js"
   },
   "engines": {
     "node": ">=18"

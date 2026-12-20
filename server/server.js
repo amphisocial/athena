@@ -1292,7 +1292,9 @@ app.get('/auth/google/callback', async (req, res) => {
     const user = upsertGoogleUser(profile);
     createSession(res, user.id);
     membership.reconcile(user).catch(() => {});
-    res.redirect('/boards?signedIn=google');
+    // Same landing as email sign-in (public/common.js homePathFor): students
+    // get the simple /learn screen, everyone else the simple /teach screen.
+    res.redirect(isSomeonesStudent(readStore(), user.email) ? '/learn?signedIn=google' : '/teach?signedIn=google');
   } catch (error) {
     res.redirect(`/?googleError=${encodeURIComponent(error.message)}`);
   }
@@ -2810,6 +2812,73 @@ app.post('/api/admin/curriculum/backfill', requireUser, async (req, res) => {
 });
 
 // Public pages (no auth).
+// ---- Athena the tutor: the simple student (/learn) and teacher (/teach) -----
+// The owl avatar explains the topic a student is on, written on the fly by the
+// configured AI provider (see server/tutor.js). Public like /learning, so a
+// shared link works without an account; uncached generations and follow-up
+// questions are rate-limited per IP so a public page can't run up AI costs.
+const tutor = require('./tutor');
+const tutorHits = new Map(); // ip -> [timestamps]
+function tutorAllowed(req, max) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  const now = Date.now();
+  const hits = (tutorHits.get(ip) || []).filter((t) => now - t < 60 * 60 * 1000);
+  if (hits.length >= max) { tutorHits.set(ip, hits); return false; }
+  hits.push(now); tutorHits.set(ip, hits);
+  if (tutorHits.size > 5000) tutorHits.delete(tutorHits.keys().next().value);
+  return true;
+}
+const TUTOR_EXPLAIN_PER_HOUR = Number(process.env.TUTOR_EXPLAIN_PER_HOUR || 40);
+const TUTOR_ASK_PER_HOUR = Number(process.env.TUTOR_ASK_PER_HOUR || 30);
+const tutorAI = () => (process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY) ? callProviderRaw : null;
+
+async function tutorTopic(id) {
+  const t = await curriculum.getTopicContent(db, id);
+  return t ? { id: t.id, title: t.title, grade: t.grade, subject: t.subject, strand: t.strand } : null;
+}
+
+app.post('/api/tutor/explain', async (req, res) => {
+  try {
+    const topic = await tutorTopic(req.body && req.body.topicId);
+    if (!topic) return res.status(404).json({ error: 'Topic not found.' });
+    const style = String((req.body && req.body.style) || 'normal');
+    // Cached lessons cost nothing, so only count calls that may reach the AI.
+    const cachedKey = `${topic.id}|${['simpler', 'story'].includes(style) ? style : 'normal'}`;
+    if (!tutor._cache.has(cachedKey) && !tutorAllowed(req, TUTOR_EXPLAIN_PER_HOUR)) {
+      return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
+    }
+    const lesson = await tutor.explain(topic, { style, callAI: tutorAI() });
+    if (!lesson) return res.status(503).json({ error: "Athena can't explain this topic right now. Try again in a minute.", topic });
+    res.json({ topic, lesson });
+  } catch (e) {
+    console.error('tutor explain failed:', e.message);
+    res.status(500).json({ error: 'Something went wrong. Try again.' });
+  }
+});
+
+app.post('/api/tutor/ask', async (req, res) => {
+  try {
+    const topic = await tutorTopic(req.body && req.body.topicId);
+    if (!topic) return res.status(404).json({ error: 'Topic not found.' });
+    const question = String((req.body && req.body.question) || '').trim();
+    if (!question) return res.status(400).json({ error: 'Ask a question first.' });
+    const callAI = tutorAI();
+    if (!callAI) return res.status(503).json({ error: "Athena can't answer questions right now." });
+    if (!tutorAllowed(req, TUTOR_ASK_PER_HOUR)) {
+      return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
+    }
+    const answer = await tutor.ask(topic, question, { beat: String((req.body && req.body.beat) || ''), callAI });
+    if (!answer) return res.status(503).json({ error: "Athena couldn't answer that one. Try asking another way." });
+    res.json({ answer });
+  } catch (e) {
+    console.error('tutor ask failed:', e.message);
+    res.status(500).json({ error: "Athena couldn't answer that one. Try again." });
+  }
+});
+
+app.get('/learn', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'learn.html')));
+app.get('/teach', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'teach.html')));
+
 app.get('/learning', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'learning.html')));
 app.get('/live', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'live-webinars.html')));
 app.get('/lessons', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'lessons.html')));

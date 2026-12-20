@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/img/boardsy-logo.png?v=boardsy13" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7fb" />
+  <title>Teach | Boardsy</title>
+  <meta name="description" content="Pick a topic, then show the lesson on your board, hand out flashcards or run a quiz." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/learn.css?v=learn1" />
+</head>
+<body data-page="teach">
+  <div class="lx-app">
+    <header class="lx-top">
+      <a class="lx-brand" href="/" aria-label="Boardsy home"><img src="/img/boardsy-logo.svg?v=boardsy13" alt="" /><span>Boardsy</span></a>
+      <a class="lx-chip" href="/library" id="libLink">My library</a>
+    </header>
+
+    <div class="lx-hello tx-head">
+      <div class="lx-owl-sm" data-owl></div>
+      <div>
+        <h1 id="teachHello">What are you teaching today?</h1>
+        <p>Pick a topic. Athena can explain it on your board, or make flashcards and a quiz.</p>
+      </div>
+    </div>
+
+    <div class="tx-pickers">
+      <select id="gradeSel" aria-label="Grade"></select>
+      <select id="subjectSel" aria-label="Subject">
+        <option value="math">Math</option>
+        <option value="science">Science</option>
+      </select>
+    </div>
+    <input class="tx-search" id="search" type="search" placeholder="Find a topic…" aria-label="Find a topic" />
+    <div class="tx-list" id="list"></div>
+    <p class="lx-foot"><a href="/board">Blank whiteboard</a> · <a href="/learn">Student view</a></p>
+  </div>
+
+  <dialog class="tx-sheet" id="sheet">
+    <button class="lx-icon tx-close" id="sheetClose" type="button" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <h2 id="sheetTitle"></h2>
+    <p class="lx-sub" id="sheetSub"></p>
+    <div class="tx-actions">
+      <a class="tx-action tx-lesson" id="actLesson" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM8 20h8M12 16v4"/></svg>
+        <span>Lesson<small>Athena explains it on your board</small></span>
+      </a>
+      <a class="tx-action tx-cards" id="actCards" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h12v14H7zM4 7v13h12"/></svg>
+        <span>Flashcards<small>Make a set from this topic</small></span>
+      </a>
+      <a class="tx-action tx-quiz" id="actQuiz" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
+        <span>Quiz<small>Check the whole class</small></span>
+      </a>
+    </div>
+    <div class="tx-share">
+      <img id="qr" alt="QR code that opens this topic for students" />
+      <div>
+        <p>Students scan this, or you send them the link. They get the same lesson on their own device.</p>
+        <button class="lx-btn lx-btn-ghost" id="copyLink" type="button">Copy student link</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/learn-avatar.js?v=learn1"></script>
+  <script src="/teach.js?v=learn1"></script>
+</body>
+</html>
