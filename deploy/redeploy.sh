@@ -81,9 +81,15 @@ main() {
     esac
     git fetch -q origin "$BRANCH"
     # Hand edits on the server would be lost by the reset, so stop instead.
-    # (package-lock.json is left out: npm install rewrites it.)
-    local edited ahead
-    edited="$(git status --porcelain --untracked-files=no | grep -v ' package-lock.json$' || true)"
+    # An edit that main already has is no loss, and package-lock.json is left
+    # out because npm install rewrites it.
+    local edited ahead f
+    edited=""
+    while IFS= read -r f; do
+      [ -n "$f" ] && [ "$f" != package-lock.json ] || continue
+      git diff --quiet "origin/$BRANCH" -- "$f" || edited="$edited  $f
+"
+    done < <(git diff --name-only HEAD)
     if [ -n "$edited" ]; then
       fail "These files in $APP_DIR were changed on the server and aren't on GitHub:
 $edited

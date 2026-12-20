@@ -84,11 +84,25 @@ jobs:
           install -m 600 /dev/null ~/.ssh/deploy_key
           printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
           remote_env=$(printf 'APP_DIR=%q PM2_NAME=%q REPO_URL=%q' "$APP_DIR" "$PM2_NAME" "$REPO_URL")
+          set +e
           ssh -i ~/.ssh/deploy_key \
               -o StrictHostKeyChecking=accept-new \
               -o ConnectTimeout=20 \
               -o ServerAliveInterval=30 \
-              "$EC2_USER@$EC2_HOST" "$remote_env bash -s" < deploy/redeploy.sh
+              "$EC2_USER@$EC2_HOST" "$remote_env bash -s" < deploy/redeploy.sh 2>&1 | tee deploy.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" != 0 ]; then
+            # Put the reason on the run's summary page, not only in the log.
+            reason=$(grep -A 20 'DEPLOY FAILED:' deploy.log | head -n 20)
+            [ -n "$reason" ] || reason=$(tail -n 15 deploy.log)
+            if [ "$status" = 255 ]; then
+              reason="SSH couldn't connect or log in as $EC2_USER. Check EC2_HOST, EC2_SSH_KEY and EC2_USER. $reason"
+            fi
+            reason=$(printf '%s' "$reason" | sed 's/%/%25/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Deploy failed::$reason"
+            exit "$status"
+          fi
 
       - name: Remove the key from the runner
         if: always()
