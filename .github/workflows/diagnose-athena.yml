@@ -20,6 +20,7 @@ jobs:
         run: |
           mkdir -p ~/.ssh; install -m 600 /dev/null ~/.ssh/k; printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/k
           echo "user var set: ${{ vars.EC2_USER != '' }}" > out.txt
+          ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$EC2_USER@$EC2_HOST" 'echo "hello from $(whoami) shell=$SHELL"' >> out.txt 2>&1; echo "simple ssh exit $?" >> out.txt
           ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$EC2_USER@$EC2_HOST" 'bash -s' >> out.txt 2>&1 <<'REMOTE' || echo "ssh exit $?" >> out.txt
           echo "whoami: $(whoami) home: $HOME"
           export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null && echo "nvm: yes"
@@ -38,6 +39,8 @@ jobs:
           echo "~/.athena-deploy: $(ls -la ~/.athena-deploy 2>&1 | tr '\n' ';')"
           echo "free: $(free -m | awk 'NR==2{print $2" MB total, "$7" MB available"}')"
           REMOTE
+          echo "lines: $(wc -l < out.txt)" >> out.txt
           rm -f ~/.ssh/k
+          n=0; while IFS= read -r line; do n=$((n+1)); [ $n -le 9 ] && echo "::notice title=line $n::$(printf '%s' "$line" | sed 's/::/: :/g')"; done < out.txt
           msg=$(sed 's/%/%25/g' out.txt | sed 's/::/: :/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=athena server::$msg"
