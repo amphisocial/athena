@@ -100,7 +100,7 @@ Put the changes on GitHub (or undo them), then deploy again. Nothing was changed
       fail "$APP_DIR has $ahead commit(s) that aren't on GitHub's $BRANCH. Push them first. Nothing was changed."
     fi
     prev="$(git rev-parse HEAD)"
-    git checkout -q -B "$BRANCH" "origin/$BRANCH"
+    git checkout -q -f -B "$BRANCH" "origin/$BRANCH"
     git reset -q --hard "origin/$BRANCH"
     new="$(git rev-parse HEAD)"
   else
