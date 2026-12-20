@@ -22,28 +22,21 @@ jobs:
           echo "user var set: ${{ vars.EC2_USER != '' }}" > out.txt
           ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$EC2_USER@$EC2_HOST" 'echo "hello from $(whoami) shell=$SHELL"' >> out.txt 2>>err.txt; echo "simple ssh exit $?" >> out.txt
           ssh -i ~/.ssh/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$EC2_USER@$EC2_HOST" 'bash -s' >> out.txt 2>>err.txt <<'REMOTE' || echo "ssh exit $?" >> out.txt
-          echo "whoami: $(whoami) home: $HOME"
-          export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null && echo "nvm: yes"
-          export PATH="$PATH:$HOME/.local/bin:/usr/local/bin"
-          for c in git node npm pm2 curl tar flock; do echo "$c: $(command -v $c || echo MISSING)"; done
-          echo "node: $(node -v 2>&1)"
-          echo "pm2 list (this user):"; pm2 jlist 2>/dev/null </dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{for(const p of JSON.parse(s.slice(s.indexOf("["))))console.log("  ",p.name,p.pm2_env.status,p.pm2_env.pm_cwd,"PORT="+(p.pm2_env.PORT||""))}catch(e){console.log("  (none or unreadable)")}})'
-          echo "processes running server.js / pm2:"; ps -eo user:12,pid,cmd | grep -E "server/server.js|PM2|pm2" | grep -v grep | cut -c1-160
-          echo "app dir:"; ls -ld /opt/apps/athena /opt/apps/athena/.git /opt/apps/athena/node_modules /opt/apps/athena/.env 2>&1 | sed 's/^/  /'
-          echo "writable by me: $([ -w /opt/apps/athena ] && echo yes || echo no)"
-          if [ -d /opt/apps/athena/.git ]; then cd /opt/apps/athena
-            echo "git owner check: $(git status --porcelain --untracked-files=no 2>&1 | head -20 | tr '\n' ';')"
-            echo "git remote: $(git remote get-url origin 2>&1)"; echo "git head: $(git log -1 --format='%h %s %ci' 2>&1)"; echo "branch: $(git branch --show-current 2>&1)"
-          fi
-          echo "sudo -n: $(sudo -n true 2>&1 && echo yes || echo no)"
-          echo "~/.athena-deploy: $(ls -la ~/.athena-deploy 2>&1 | tr '\n' ';')"
-          echo "free: $(free -m | awk 'NR==2{print $2" MB total, "$7" MB available"}')"
+          cd /opt/apps/athena
+          git diff --stat
+          git diff deploy/nginx-livekit.conf | head -n 30
+          for f in /etc/nginx/sites-enabled/*; do echo "nginx: $f -> $(readlink -f "$f")"; done
+          grep -l "livekit" /etc/nginx/sites-enabled/* 2>/dev/null | while read -r f; do cmp -s "$f" deploy/nginx-livekit.conf && echo "same as live: $f" || echo "differs from live: $f"; done
           REMOTE
           echo "lines: $(wc -l < out.txt)" >> out.txt
           rm -f ~/.ssh/k
       - run: |
-          sed -n '10,19p' out.txt | while IFS= read -r l; do echo "::notice title=b::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+          sed -n '1,10p' out.txt | while IFS= read -r l; do echo "::notice title=b::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
       - run: |
-          sed -n '20,29p' out.txt | while IFS= read -r l; do echo "::notice title=c::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+          sed -n '11,20p' out.txt | while IFS= read -r l; do echo "::notice title=c::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
       - run: |
-          sed -n '30,39p' out.txt | while IFS= read -r l; do echo "::notice title=d::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+          sed -n '21,30p' out.txt | while IFS= read -r l; do echo "::notice title=d::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+      - run: |
+          sed -n '31,40p' out.txt | while IFS= read -r l; do echo "::notice title=e::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
+      - run: |
+          sed -n '41,50p' out.txt | while IFS= read -r l; do echo "::notice title=f::$(printf '%s' "$l" | sed 's/::/: :/g')"; done
