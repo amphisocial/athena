@@ -166,6 +166,7 @@ window.AppCommon = (() => {
       show ? `<a href="${href}"${activeFor === key ? ' class="active"' : ''} data-nav="${key}">${label}</a>` : '';
 
     nav.innerHTML = [
+      item('teach', '/teach', 'Teach'),
       item('library', '/library', 'Library'),
       item('agent', '/agent', 'AI Agent'),
       item('webinars', '/webinars', 'Webinars', showTeam),
@@ -177,8 +178,10 @@ window.AppCommon = (() => {
   // Students mostly consume what's shared with them, so Library is a better
   // landing spot than the create-a-set page.
   function homePathFor(user) {
-    // Everyone lands on the unified Library after signing in.
-    return '/library';
+    // Students land on the simple one-idea-a-day screen; everyone else on the
+    // simple teacher screen. The full Library stays one tap away from both.
+    if (user && user.access && user.access.isStudent) return '/learn';
+    return user ? '/teach' : '/library';
   }
 
   function openAuth(mode) {

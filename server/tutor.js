@@ -1,0 +1,233 @@
+/*
+ * tutor.js — the on-topic avatar explainer behind /learn.
+ *
+ * When a student opens a topic, Athena (the owl avatar in the browser) walks
+ * them through it in a few short spoken "beats", shows a live picture they can
+ * play with when the topic has one (a parabola with a/b/c sliders, a line, a
+ * wave, a pendulum), and ends with one quick check. "I'm lost" asks for the
+ * same idea explained a simpler way, and "Ask Athena" answers a question about
+ * the step the student is on.
+ *
+ * The script is written by whichever AI provider the server already uses
+ * (callProviderRaw in server.js, injected here as `callAI`). No new service:
+ * the voice is the browser's own speech synthesis and the avatar is SVG.
+ *
+ * If the AI call fails or returns something unusable, topics covered by the
+ * hand-written library in topic-examples.js still get a correct lesson built
+ * from it, so the page never shows a blank or a made-up explanation.
+ *
+ * Results are cached in memory per topic + style, so a topic is generated once
+ * and then served for free until the process restarts.
+ */
+const { detectKey, LIB } = require('./topic-examples');
+
+// ---- which live picture fits a topic ---------------------------------------
+// The client knows how to draw each of these; the AI is told what the student
+// sees so it can refer to the sliders by name and colour.
+const VISUALS = {
+  parabola: 'a graph of y = ax² + bx + c with three sliders: a (blue), b (green) and c (orange)',
+  line: 'a graph of y = mx + b with two sliders: m, the slope (blue), and b, the y-intercept (green)',
+  wave: 'a wave y = A·sin(Bx) with two sliders: A, the amplitude (blue), and B, the frequency (green)',
+  pendulum: 'a swinging pendulum with two sliders: Length (blue) and Gravity (green); a shorter string or stronger gravity makes it swing faster'
+};
+
+// Explicit, conservative title rules: a picture only shows when it really is
+// the idea (a wrong picture confuses more than no picture).
+const VISUAL_RULES = [
+  { kind: 'parabola', subject: 'math', re: /quadratic|parabola/ },
+  { kind: 'wave', subject: 'any', re: /\bwaves?\b|as functions|graph and transform trig|model periodic/ },
+  { kind: 'pendulum', subject: 'science', re: /pendulum|periodic motion|simple harmonic|kinetic and potential|potential energy|conservation of energy|work, energy/ },
+  { kind: 'line', subject: 'math', re: /coordinate plane|proportional|proportion problems|slope|linear models|line of best fit|systems of linear|solve systems of equations|linear versus|understand functions|compare functions|function notation/ }
+];
+
+function visualFor(title, subject) {
+  const t = String(title || '').toLowerCase();
+  const subj = String(subject || '').toLowerCase();
+  for (const r of VISUAL_RULES) {
+    if (r.subject !== 'any' && subj && r.subject !== subj) continue;
+    if (r.re.test(t)) return r.kind;
+  }
+  return null;
+}
+
+// ---- text helpers ------------------------------------------------------------
+const clip = (s, n) => {
+  const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t;
+};
+// Plain text for speaking: drop markdown emphasis and list numbers.
+const plain = (s) => String(s || '')
+  .replace(/\s*→\s*/g, ', so ')
+  .replace(/\*\*(.+?)\*\*/g, '$1')
+  .replace(/\*(.+?)\*/g, '$1')
+  .replace(/^\s*\d+\.\s*/gm, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+const firstSentence = (s) => {
+  const p = plain(s);
+  const m = p.match(/^(.+?[.!?])(\s|$)/);
+  return m ? m[1] : p;
+};
+
+const STYLES = {
+  normal: 'Explain it clearly for a student meeting it for the first time.',
+  simpler: 'The student said "I\'m lost". Start over much more simply: shorter sentences, everyday words, one tiny example from daily life (food, sports, money, games), and no new vocabulary unless you explain it.',
+  story: 'Explain it through a short, fun real-world story the student can picture.'
+};
+
+// ---- AI prompt + validation ------------------------------------------------
+function buildPrompt(topic, style) {
+  const visual = visualFor(topic.title, topic.subject);
+  const grade = topic.grade ? `Grade ${topic.grade}` : 'middle or high school';
+  return `You are Athena, a warm, upbeat owl who tutors ${grade} ${topic.subject || ''} students one-on-one. You speak out loud, so write the way a great teacher talks: short sentences, no markdown, no emoji.
+
+Topic: ${topic.title}${topic.strand ? `\nUnit: ${topic.strand}` : ''}
+${STYLES[style] || STYLES.normal}
+${visual ? `The student can see ${VISUALS[visual]}. Refer to it and tell them what to drag and what they will notice.` : 'There is no picture on screen, so put any equation or numbers the student should see in "board".'}
+
+Be accurate. Use real numbers in at least one example. Stay on this topic only.
+
+Return ONLY JSON, exactly this shape:
+{
+  "hook": "one curious sentence that makes them want to know more (max 20 words)",
+  "beats": [
+    { "say": "what you say out loud (max 45 words)", "board": "a short line to show on the board, such as an equation or one key phrase (max 60 characters)" }
+  ],
+  ${visual ? '"tryIt": "one sentence telling them what to drag and what to watch for (max 25 words)",\n  ' : ''}"check": { "q": "one question that shows whether they understood (max 25 words)", "choices": ["3 or 4 short answer choices"], "answer": 0, "why": "one sentence on why that answer is right (max 30 words)" }
+}
+Use 3 to 5 beats. "answer" is the 0-based index of the correct choice.`;
+}
+
+function safeJson(text) {
+  const s = String(text || '');
+  const start = s.indexOf('{');
+  const end = s.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(s.slice(start, end + 1)); } catch (_) { return null; }
+}
+
+// Turn a model reply into a lesson the client can trust, or null.
+function normalizeLesson(raw, topic) {
+  if (!raw || typeof raw !== 'object') return null;
+  const beats = (Array.isArray(raw.beats) ? raw.beats : [])
+    .map((b) => ({ say: clip(plain(b && b.say), 320), board: clip(plain(b && b.board), 80) }))
+    .filter((b) => b.say.length >= 8)
+    .slice(0, 6);
+  if (beats.length < 2) return null;
+
+  let check = null;
+  const c = raw.check;
+  if (c && typeof c === 'object') {
+    const choices = (Array.isArray(c.choices) ? c.choices : []).map((x) => clip(plain(x), 90)).filter(Boolean).slice(0, 4);
+    const answer = Number(c.answer);
+    if (clip(c.q, 10) && choices.length >= 2 && Number.isInteger(answer) && answer >= 0 && answer < choices.length) {
+      check = { q: clip(plain(c.q), 200), choices, answer, why: clip(plain(c.why), 240) };
+    }
+  }
+  const visual = visualFor(topic.title, topic.subject);
+  return {
+    hook: clip(plain(raw.hook), 160) || hookFor(topic),
+    beats,
+    tryIt: visual ? (clip(plain(raw.tryIt), 180) || null) : null,
+    check,
+    visual,
+    source: 'ai'
+  };
+}
+
+const hookFor = (topic) => `Today's idea: ${topic.title}. Tap Explain it and I'll walk you through it.`;
+
+// ---- fallback from the hand-written library ---------------------------------
+function fallbackLesson(topic, style) {
+  const key = detectKey(topic.title, topic.subject);
+  const e = key && LIB[key];
+  if (!e) return null;
+  const beats = [];
+  const ex = (e.examples || [])[style === 'simpler' && e.examples.length > 1 ? 1 : 0];
+  if (style === 'simpler') {
+    beats.push({ say: `No problem, let's slow down. Here's the one big idea: ${firstSentence(e.def)}`, board: clip(firstSentence(e.def), 80) });
+    if (ex) beats.push({ say: `Let's do one small example together. ${ex.title}. ${plain(ex.body)}`, board: clip(ex.title, 80) });
+    beats.push({ say: `So the trick to remember is this. ${firstSentence(e.idea)}`, board: clip(firstSentence(e.idea), 80) });
+  } else {
+    beats.push({ say: plain(e.def), board: clip(firstSentence(e.def), 80) });
+    beats.push({ say: plain(e.idea), board: clip(firstSentence(e.idea), 80) });
+    if (ex) beats.push({ say: `Let's try one. ${ex.title}. ${plain(ex.body)}`, board: clip(ex.title, 80) });
+    if (e.trap) beats.push({ say: `Watch out for this mistake. ${plain(e.trap.fix)}`, board: 'Watch out!' });
+  }
+  const visual = visualFor(topic.title, topic.subject);
+  const k = (e.checks || [])[0];
+  return {
+    hook: hookFor(topic),
+    beats: beats.map((b) => ({ say: clip(b.say, 320), board: b.board })),
+    tryIt: visual ? TRY_IT[visual] : null,
+    // Library checks have a written answer rather than choices, so the page
+    // shows "Show answer" and lets the student say whether they got it.
+    check: k ? { q: clip(plain(k.q), 200), reveal: clip(plain(k.a), 240) } : null,
+    visual,
+    source: 'library'
+  };
+}
+
+const TRY_IT = {
+  parabola: 'Drag the blue a slider below zero and watch the parabola flip upside down.',
+  line: 'Drag the blue m slider and watch the line get steeper, flatter, then tilt the other way.',
+  wave: 'Drag the blue A slider to make the waves taller, then the green B slider to squeeze them together.',
+  pendulum: 'Make the string shorter, then turn gravity up. Which one makes it swing faster?'
+};
+
+// ---- follow-up questions -----------------------------------------------------
+function buildAskPrompt(topic, question, beatText) {
+  return `You are Athena, a warm owl who tutors ${topic.grade ? `Grade ${topic.grade}` : 'middle or high school'} students. You speak out loud: short sentences, no markdown, no emoji.
+
+The student is learning: ${topic.title}
+${beatText ? `You just said: "${clip(beatText, 400)}"\n` : ''}The student asks: "${clip(question, 300)}"
+
+Answer in at most 70 words, accurately, at their level, with a tiny example if it helps. If the question is not about this topic or school learning, or is unsafe or personal, kindly say you can only help with ${topic.title.toLowerCase()} right now.
+
+Return ONLY JSON: { "answer": "your spoken answer" }`;
+}
+
+// ---- cache + public API ------------------------------------------------------
+const cache = new Map(); // `${topicId}|${style}` -> lesson
+const CACHE_MAX = 2000;
+
+function remember(k, v) {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(k, v);
+}
+
+// topic: { id, title, grade, subject, strand }
+async function explain(topic, { style = 'normal', callAI } = {}) {
+  if (!topic || !topic.title) throw new Error('Unknown topic.');
+  const st = STYLES[style] ? style : 'normal';
+  const k = `${topic.id || topic.title}|${st}`;
+  if (cache.has(k)) return { ...cache.get(k), cached: true };
+
+  let lesson = null;
+  if (typeof callAI === 'function') {
+    try {
+      lesson = normalizeLesson(safeJson(await callAI(buildPrompt(topic, st))), topic);
+    } catch (e) {
+      console.warn(`[tutor] AI explain failed for ${topic.id || topic.title}: ${e.message}`);
+    }
+  }
+  if (!lesson) lesson = fallbackLesson(topic, st);
+  if (!lesson) return null;
+  remember(k, lesson);
+  return { ...lesson, cached: false };
+}
+
+async function ask(topic, question, { beat = '', callAI } = {}) {
+  const q = clip(question, 300);
+  if (!q) throw new Error('Ask a question first.');
+  if (typeof callAI !== 'function') return null;
+  const reply = await callAI(buildAskPrompt(topic, q, beat));
+  const parsed = safeJson(reply);
+  const text = plain(parsed && typeof parsed.answer === 'string' ? parsed.answer : (parsed ? '' : reply));
+  return clip(text, 600) || null;
+}
+
+module.exports = {
+  explain, ask, visualFor, normalizeLesson, fallbackLesson, buildPrompt, safeJson,
+  _cache: cache
+};
