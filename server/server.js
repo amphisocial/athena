@@ -799,9 +799,57 @@ async function callOpenAI(prompt) {
   return payload.choices?.[0]?.message?.content || '';
 }
 
+// Groq: free tier, no card needed, runs open models; OpenAI-compatible API.
+// GROQ_MODEL picks the text model; GROQ_VISION_MODEL the one that can see
+// whiteboard snapshots.
+async function callGroq(prompt) {
+  if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured.');
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+      messages: [
+        { role: 'system', content: 'Return strict JSON only. Do not include markdown.' },
+        { role: 'user', content: prompt }
+      ],
+      temperature: 0.3,
+      response_format: { type: 'json_object' }
+    })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error?.message || `Groq request failed (${response.status}).`);
+  return payload.choices?.[0]?.message?.content || '';
+}
+
+async function callGroqVision(instructions, imageDataUrl) {
+  if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured.');
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: instructions },
+          { type: 'image_url', image_url: { url: imageDataUrl } }
+        ]
+      }],
+      max_tokens: 500
+    })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error?.message || `Groq request failed (${response.status}).`);
+  return (payload.choices?.[0]?.message?.content || '').trim();
+}
+
 async function callGemini(prompt) {
   if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not configured.');
-  const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-1.5-flash');
+  const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -903,7 +951,7 @@ async function callOpenAIVision(instructions, imageDataUrl) {
 async function callGeminiVision(instructions, imageDataUrl) {
   if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not configured.');
   const { mediaType, base64 } = parseDataUrl(imageDataUrl);
-  const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-1.5-flash');
+  const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -920,18 +968,20 @@ async function callGeminiVision(instructions, imageDataUrl) {
 async function askVisionAI({ instructions, imageDataUrl }) {
   if (!imageDataUrl) throw new Error('No snapshot provided.');
   const provider = resolveProvider();
+  if (provider === 'groq') return callGroqVision(instructions, imageDataUrl);
   if (provider === 'gemini') return callGeminiVision(instructions, imageDataUrl);
   if (provider === 'openai') return callOpenAIVision(instructions, imageDataUrl);
   return callClaudeVision(instructions, imageDataUrl);
 }
 
 // The AI provider is controlled by the server operator via .env, never by the
-// browser. Set AI_PROVIDER=claude | openai | gemini (aliases: anthropic, google).
+// browser. Set AI_PROVIDER=groq | gemini | claude | openai (aliases: anthropic, google).
 // If AI_PROVIDER is unset, the first provider with an API key configured wins.
 // Provider-agnostic raw call used by the notes/quiz module - same routing
 // as generateWithProvider but returns the raw model text for JSON parsing.
 async function callProviderRaw(prompt) {
   const provider = resolveProvider();
+  if (provider === 'groq') return callGroq(prompt);
   if (provider === 'gemini') return callGemini(prompt);
   if (provider === 'openai') return callOpenAI(prompt);
   return callClaude(prompt);
@@ -939,9 +989,10 @@ async function callProviderRaw(prompt) {
 
 function resolveProvider() {
   const raw = String(process.env.AI_PROVIDER || '').trim().toLowerCase();
-  const aliases = { anthropic: 'claude', claude: 'claude', openai: 'openai', gpt: 'openai', google: 'gemini', gemini: 'gemini' };
+  const aliases = { groq: 'groq', anthropic: 'claude', claude: 'claude', openai: 'openai', gpt: 'openai', google: 'gemini', gemini: 'gemini' };
   if (aliases[raw]) return aliases[raw];
   if (raw) console.warn(`[ai] Unknown AI_PROVIDER "${raw}" — falling back to auto-detection.`);
+  if (process.env.GROQ_API_KEY) return 'groq';
   if (process.env.ANTHROPIC_API_KEY) return 'claude';
   if (process.env.OPENAI_API_KEY) return 'openai';
   if (process.env.GEMINI_API_KEY) return 'gemini';
@@ -953,10 +1004,7 @@ async function generateWithProvider(options) {
   const provider = resolveProvider();
   const isSatPrep = String(options.category || '').trim().toLowerCase() === 'sat prep';
   try {
-    let text;
-    if (provider === 'gemini') text = await callGemini(prompt);
-    else if (provider === 'openai') text = await callOpenAI(prompt);
-    else text = await callClaude(prompt);
+    const text = await callProviderRaw(prompt);
     return await normalizeGeneratedSet(safeJsonFromText(text), options.cardCount, options.format);
   } catch (error) {
     console.warn(`${provider} generation failed:`, error.message);
@@ -1584,10 +1632,7 @@ app.post('/api/chat/coach', requireUser, async (req, res) => {
   const provider = resolveProvider();
   try {
     const prompt = buildCoachPrompt(messages);
-    let text;
-    if (provider === 'gemini') text = await callGemini(prompt);
-    else if (provider === 'openai') text = await callOpenAI(prompt);
-    else text = await callClaude(prompt);
+    const text = await callProviderRaw(prompt);
     const parsed = safeJsonFromText(text);
 
     if (parsed.ready) {
@@ -1633,10 +1678,7 @@ app.post('/api/generate/plan', requireUser, async (req, res) => {
   const provider = resolveProvider();
 
   try {
-    let text;
-    if (provider === 'gemini') text = await callGemini(prompt);
-    else if (provider === 'openai') text = await callOpenAI(prompt);
-    else text = await callClaude(prompt);
+    const text = await callProviderRaw(prompt);
     const parsed = safeJsonFromText(text);
 
     const ALLOWED_FORMATS = new Set(['flashcard', 'quiz', 'slides']);
@@ -2830,7 +2872,23 @@ function tutorAllowed(req, max) {
 }
 const TUTOR_EXPLAIN_PER_HOUR = Number(process.env.TUTOR_EXPLAIN_PER_HOUR || 40);
 const TUTOR_ASK_PER_HOUR = Number(process.env.TUTOR_ASK_PER_HOUR || 30);
-const tutorAI = () => (process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY) ? callProviderRaw : null;
+// Site-wide budget on top of the per-IP limits, so the whole site stays inside
+// a free AI plan (Groq and Gemini free tiers cap requests per minute and per
+// day). Past the budget, lessons fall back to the hand-written library.
+const TUTOR_AI_PER_MINUTE = Number(process.env.TUTOR_AI_PER_MINUTE || 10);
+const TUTOR_AI_PER_DAY = Number(process.env.TUTOR_AI_PER_DAY || 500);
+let tutorCalls = []; // timestamps of AI calls in the last 24h
+function tutorBudgetLeft() {
+  const now = Date.now();
+  tutorCalls = tutorCalls.filter((t) => now - t < 24 * 60 * 60 * 1000);
+  const lastMinute = tutorCalls.filter((t) => now - t < 60 * 1000).length;
+  return lastMinute < TUTOR_AI_PER_MINUTE && tutorCalls.length < TUTOR_AI_PER_DAY;
+}
+const hasAIKey = () => Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY);
+const tutorAI = () => {
+  if (!hasAIKey() || !tutorBudgetLeft()) return null;
+  return (prompt) => { tutorCalls.push(Date.now()); return callProviderRaw(prompt); };
+};
 
 async function tutorTopic(id) {
   const t = await curriculum.getTopicContent(db, id);
@@ -2862,8 +2920,9 @@ app.post('/api/tutor/ask', async (req, res) => {
     if (!topic) return res.status(404).json({ error: 'Topic not found.' });
     const question = String((req.body && req.body.question) || '').trim();
     if (!question) return res.status(400).json({ error: 'Ask a question first.' });
+    if (!hasAIKey()) return res.status(503).json({ error: "Athena can't answer questions right now." });
     const callAI = tutorAI();
-    if (!callAI) return res.status(503).json({ error: "Athena can't answer questions right now." });
+    if (!callAI) return res.status(429).json({ error: 'Athena is busy helping lots of students. Try again in a minute.' });
     if (!tutorAllowed(req, TUTOR_ASK_PER_HOUR)) {
       return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
     }

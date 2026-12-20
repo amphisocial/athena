@@ -107,6 +107,14 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   const server = fs.readFileSync(path.join(__dirname, '..', 'server', 'server.js'), 'utf8');
   ok('server serves /learn and /teach', /app\.get\('\/learn'/.test(server) && /app\.get\('\/teach'/.test(server));
   ok('tutor endpoints are rate-limited', /tutorAllowed\(req, TUTOR_EXPLAIN_PER_HOUR\)/.test(server) && /tutorAllowed\(req, TUTOR_ASK_PER_HOUR\)/.test(server));
+  ok('tutor AI calls share a site-wide budget', /TUTOR_AI_PER_MINUTE/.test(server) && /TUTOR_AI_PER_DAY/.test(server) && /tutorCalls\.push/.test(server));
+
+  console.log('\nAI provider choice');
+  ok('Groq is a provider, picked first when its key is set', /provider === 'groq'\) return callGroq\(prompt\)/.test(server)
+    && server.indexOf("if (process.env.GROQ_API_KEY) return 'groq'") < server.indexOf("if (process.env.GEMINI_API_KEY) return 'gemini'"));
+  ok('AI_PROVIDER=gemini still selects Gemini', /google: 'gemini', gemini: 'gemini'/.test(server) && /provider === 'gemini'\) return callGemini\(prompt\)/.test(server));
+  ok('no retired Gemini 1.5 default', !/gemini-1\.5/.test(server));
+  ok('every text feature goes through callProviderRaw', !/text = await call(Claude|Gemini|OpenAI)\(prompt\)/.test(server));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
