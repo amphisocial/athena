@@ -35,7 +35,8 @@ main() {
   # installed with nvm or into ~/.local.
   export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
   if [ -s "$NVM_DIR/nvm.sh" ]; then . "$NVM_DIR/nvm.sh" >/dev/null; fi
-  export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+  # Appended, so a node from nvm stays ahead of any system one.
+  export PATH="$PATH:$HOME/.local/bin:/usr/local/bin"
   set -u
 
   APP_DIR="${APP_DIR:-/opt/apps/athena}"
@@ -113,7 +114,10 @@ Put the changes on GitHub (or undo them), then deploy again. Nothing was changed
   echo "Deploying $(git_line "$new") (was ${prev:-unknown}) by $mode"
 
   # ---- 4. dependencies ----------------------------------------------------
-  install_deps
+  if ! install_deps; then
+    echo "npm install failed." >&2
+    put_back_previous "npm install failed for main"
+  fi
 
   # ---- 5. restart and health check ---------------------------------------
   pm2 restart "$PM2_NAME" >/dev/null
@@ -122,24 +126,31 @@ Put the changes on GitHub (or undo them), then deploy again. Nothing was changed
     echo "Live: $(git_line "$new") is running and /api/health says ok."
     return 0
   fi
-
   echo "The app didn't pass its health check after the restart. Last log lines:" >&2
   pm2 logs "$PM2_NAME" --lines 30 --nostream 2>&1 | tail -n 40 >&2 || true
-  if [ -n "$prev" ] && [ "$prev" != "$new" ]; then
-    echo "Putting back the previous version ($prev)..." >&2
-    if [ "$mode" = git ]; then
-      git reset -q --hard "$prev"
-    else
-      git -C "$SRC_DIR" archive "$prev" | tar -x -C "$APP_DIR"
-    fi
-    install_deps
-    pm2 restart "$PM2_NAME" >/dev/null
-    if healthy; then
-      fail "main failed its health check, so the previous version is running again."
-    fi
-    fail "main failed its health check and so did the previous version. The code backup is $backup."
+  put_back_previous "main failed its health check"
+}
+
+# Put the code that was running before back, restart it, and stop with an
+# error either way (the run must show as failed).
+put_back_previous() {
+  local why="$1"
+  if [ -z "$prev" ] || [ "$prev" = "$new" ]; then
+    pm2 restart "$PM2_NAME" >/dev/null || true
+    fail "$why, and there's no earlier version to go back to. The code backup is $backup."
   fi
-  fail "The app isn't healthy after the restart. The code backup is $backup."
+  echo "Putting back the previous version ($prev)..." >&2
+  if [ "$mode" = git ]; then
+    git reset -q --hard "$prev"
+  else
+    git -C "$SRC_DIR" archive "$prev" | tar -x -C "$APP_DIR"
+  fi
+  install_deps || true
+  pm2 restart "$PM2_NAME" >/dev/null || true
+  if healthy; then
+    fail "$why, so the previous version ($prev) is running again."
+  fi
+  fail "$why, and the previous version isn't healthy either. The code backup is $backup."
 }
 
 fail() { echo "DEPLOY FAILED: $*" >&2; exit 1; }
@@ -159,7 +170,7 @@ install_deps() {
   echo "Installing dependencies..."
   # npm install, not npm ci: package-lock.json isn't fully in step with
   # package.json, and install keeps the running app's modules in place.
-  npm install --omit=dev --no-audit --no-fund --loglevel=error
+  npm install --omit=dev --no-audit --no-fund --loglevel=error || return 1
   if [ "${mode:-}" = git ]; then git checkout -q -- package-lock.json 2>/dev/null || true; fi
   echo "$want" > "$STATE_DIR/deps-hash"
 }
