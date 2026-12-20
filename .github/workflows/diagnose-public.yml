@@ -1,0 +1,25 @@
+# Temporary, read-only: checks from a GitHub runner where athenabot.ai points.
+# Runs only on this branch; removed before the pull request.
+name: Diagnose public site (temporary)
+on:
+  push:
+    branches: [claude/project-thread-q8xl0h]
+    paths: [.github/workflows/diagnose-public.yml]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for h in athenabot.ai www.athenabot.ai flashcards.athenabot.ai livekit.athenabot.ai threadwire.ai www.threadwire.ai; do
+            echo "::notice title=dns $h::$(dig +short A $h | tr '\n' ' ')"
+          done
+          for u in https://athenabot.ai/ https://athenabot.ai/api/health https://threadwire.ai/; do
+            hdr=$(curl -s -o /tmp/body -D - --max-time 15 "$u" | tr -d '\r' | grep -iE '^(HTTP|server|x-powered-by|content-type)' | tr '\n' ' ')
+            echo "::notice title=http $u::$hdr | $(head -c 200 /tmp/body | tr '\n' ' ' | sed 's/::/: :/g')"
+          done
+          t=$(curl -s --max-time 15 https://athenabot.ai/ | grep -o '<title>[^<]*' | head -1)
+          echo "::notice title=athena title::$t"
+          echo "::notice title=ssh port::$(timeout 8 bash -c 'cat < /dev/null > /dev/tcp/athenabot.ai/22' && echo open || echo closed-or-filtered)"
