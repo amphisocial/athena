@@ -1,0 +1,95 @@
+# Deploy Athena (athenabot.ai) to its EC2 server on every push/merge to main.
+#
+# 1. Runs the tests on GitHub's runner (npm test). A failing test stops the
+#    deploy before anything on the server changes.
+# 2. SSHes into the server and runs deploy/redeploy.sh, sent from this
+#    checkout. That script updates /opt/apps/athena to main in place, runs
+#    npm install when dependencies changed, restarts pm2 "athenabot", checks
+#    /api/health, and puts the previous version back if the check fails.
+#    It never touches .env, nginx or the database.
+#
+# One-time setup (repo Settings > Secrets and variables > Actions):
+#   Secrets
+#     EC2_HOST      the server's public IP or DNS name (athenabot.ai points
+#                   at 3.89.164.120)
+#     EC2_SSH_KEY   private key whose public half is in the deploy user's
+#                   ~/.ssh/authorized_keys on the server
+#   Variables (optional)
+#     EC2_USER      SSH user that owns the pm2 "athenabot" process,
+#                   default ubuntu
+#     APP_DIR       default /opt/apps/athena
+#     PM2_NAME      default athenabot
+#
+# The server's security group must allow SSH (port 22) from GitHub's runners.
+# Re-run by hand from the Actions tab: "Deploy Athena" > Run workflow.
+name: Deploy Athena
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-athena
+  cancel-in-progress: false # never cut a deploy off halfway
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # npm install, not npm ci: package-lock.json isn't fully in step with
+      # package.json yet.
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the deploy secrets are set
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          missing=""
+          [ -n "$EC2_HOST" ] || missing="$missing EC2_HOST"
+          [ -n "$EC2_SSH_KEY" ] || missing="$missing EC2_SSH_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets before deploying:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Deploy over SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
+          APP_DIR: ${{ vars.APP_DIR || '/opt/apps/athena' }}
+          PM2_NAME: ${{ vars.PM2_NAME || 'athenabot' }}
+          REPO_URL: https://github.com/${{ github.repository }}.git
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          remote_env=$(printf 'APP_DIR=%q PM2_NAME=%q REPO_URL=%q' "$APP_DIR" "$PM2_NAME" "$REPO_URL")
+          ssh -i ~/.ssh/deploy_key \
+              -o StrictHostKeyChecking=accept-new \
+              -o ConnectTimeout=20 \
+              -o ServerAliveInterval=30 \
+              "$EC2_USER@$EC2_HOST" "$remote_env bash -s" < deploy/redeploy.sh
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
