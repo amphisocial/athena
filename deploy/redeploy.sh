@@ -66,7 +66,10 @@ main() {
   local ts backup
   ts="$(date -u +%Y%m%dT%H%M%SZ)"
   backup="$STATE_DIR/backups/athena-$ts-$$.tgz"
-  tar -czf "$backup" --exclude=./node_modules --exclude=./.git --exclude=./.env -C "$APP_DIR" .
+  # Editor swap files (vim leaves .env.swp/.swo while .env is open) and any
+  # other file the deploy user can't read are skipped, not fatal.
+  tar -czf "$backup" --ignore-failed-read --exclude=./node_modules --exclude=./.git --exclude=./.env \
+    --exclude='./.*.sw[a-p]' -C "$APP_DIR" .
   ls -1t "$STATE_DIR"/backups/athena-*.tgz | tail -n +6 | xargs -r rm -f
   echo "Backed up the current code to $backup"
 
