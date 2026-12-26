@@ -348,7 +348,10 @@
   function hasGL() {
     try {
       const c = document.createElement('canvas');
-      return Boolean(window.THREE && window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
+      const gl = window.THREE && window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl'));
+      // Give the test context back: phones allow only a few at a time.
+      if (gl) { try { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (_) {} }
+      return Boolean(gl);
     } catch (_) { return false; }
   }
 
@@ -357,7 +360,9 @@
   function build3D() {
     const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
     const canvas = $('#scene');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: 'low-power' });
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !touch, powerPreference: 'low-power' }); }
+    catch (e) { renderer = new THREE.WebGLRenderer({ canvas }); }   // try once more with the plainest settings
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2));
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x140c1f);
@@ -471,9 +476,12 @@
     let prop = null;
 
     function setProp(topic) {
-      if (prop) { propHolder.remove(prop.group); }
-      prop = buildProp(THREE, mat, topic);
-      propHolder.add(prop.group);
+      // The model is a nice extra: if one can't be built, the lesson goes on without it.
+      try {
+        if (prop) { propHolder.remove(prop.group); prop = null; }
+        prop = buildProp(THREE, mat, topic);
+        propHolder.add(prop.group);
+      } catch (e) { prop = null; console.warn('[theater] model', e); }
     }
     setProp(null);
 
@@ -510,6 +518,9 @@
     // Reactions float up from a seat.
     const floaters = [];
     function floatEmoji(emoji, seat) {
+      try { floatEmoji1(emoji, seat); } catch (_) {}
+    }
+    function floatEmoji1(emoji, seat) {
       const c = document.createElement('canvas'); c.width = 128; c.height = 128;
       const g = c.getContext('2d'); g.font = '96px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(emoji, 64, 70);
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
@@ -611,9 +622,21 @@
     const dir = new THREE.Vector3();
     const target = new THREE.Vector3();
     const yAxis = new THREE.Vector3(0, 1, 0);
+    let frameErrors = 0;
     function frame() {
+      if (dead) return;
       requestAnimationFrame(frame);
       if (document.hidden) return;
+      try { draw(); frameErrors = 0; }
+      catch (e) {
+        // A device that can't keep drawing gets the flat board instead.
+        frameErrors += 1;
+        if (frameErrors >= 3) { dead = true; onFail(e); }
+      }
+    }
+    let dead = false;
+    let onFail = () => {};
+    function draw() {
       const dt = Math.min(0.05, clock.getDelta());
       const t = clock.elapsedTime;
       // Camera glides to the chosen view, then the drag turns it.
@@ -649,9 +672,10 @@
       }
       renderer.render(scene, camera);
     }
+    draw();   // one frame now, so a device that can't draw falls back straight away
     requestAnimationFrame(frame);
 
-    return { setProp, setView, applyRoom, paintKids, floatEmoji, get view() { return view; } };
+    return { setProp, setView, applyRoom, paintKids, floatEmoji, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; } };
   }
 
   // Athena in 3D: the same owl as the 3D school, with a beak that moves.
@@ -804,7 +828,7 @@
       add(new THREE.SphereGeometry(1.0, 32, 24), 0x86efac, 0, 0, 0, { transparent: true, opacity: 0.35, depthWrite: false });
       add(new THREE.SphereGeometry(0.32, 20, 16), 0x7c3aed, 0.15, 0.1, 0);
       [[-0.5, -0.2, 0.3], [0.4, -0.45, -0.2], [-0.2, 0.5, -0.3], [0.55, 0.35, 0.3]].forEach(([x, y, z], i) => {
-        const m = add(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.08, 0.25, 4, 8) : new THREE.CylinderGeometry(0.08, 0.08, 0.3, 10), [0xf97316, 0xef4444, 0x0ea5e9, 0xf97316][i], x, y, z);
+        const m = add(THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.08, 0.25, 4, 8) : new THREE.CylinderGeometry(0.08, 0.08, 0.3, 10), [0xf97316, 0xef4444, 0x0ea5e9, 0xf97316][i], x, y, z);
         m.rotation.set(i, i * 0.7, 0);
       });
     } else if (kind === 'solar') {
@@ -1158,18 +1182,26 @@
 
   // ---- start ------------------------------------------------------------------------------
   wire();
-  if (hasGL()) {
-    try { scene3d = build3D(); } catch (e) { scene3d = null; }
-  }
-  if (!scene3d) {
+  function goFlat(why) {
+    if (document.body.classList.contains('is-flat')) return;
+    if (scene3d) { try { scene3d.stop(); } catch (_) {} }
+    scene3d = null;
     document.body.classList.add('is-flat');
     $('#scene').hidden = true;
     $('.th-views').hidden = true;
     $('#flat').hidden = false;
+    // Say why in small print, so a screenshot tells us what to fix.
+    if (why) { const n = $('#flatWhy'); if (n) { n.textContent = `(${String(why).slice(0, 140)})`; n.hidden = false; } }
     $('#flatBoard').appendChild(board);
     wireFlatPen();
     // Her owl bobs while she talks.
     setInterval(() => { $('#flatOwl').classList.toggle('is-talking', talking); }, 200);
+    drawBoard(); paintControls(); paintLive();
+  }
+  if (!hasGL()) goFlat('3D graphics are turned off or not available in this browser');
+  else {
+    try { scene3d = build3D(); scene3d.onFail((e) => { console.error('[theater] 3D stopped', e); goFlat(e && e.message); }); }
+    catch (e) { console.error('[theater] 3D failed', e); goFlat(e && e.message); }
   }
   drawBoard(); paintControls();
 
