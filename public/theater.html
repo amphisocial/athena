@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=theater3" />
-  <script src="/i18n.js?v=lang2"></script>
+  <link rel="stylesheet" href="/theater.css?v=zoom1" />
+  <script src="/i18n.js?v=organ1"></script>
 </head>
 <body data-page="theater">
   <div class="th-app" id="app">
@@ -44,6 +44,8 @@
       <button type="button" data-view="seat" aria-pressed="true">Seat</button>
       <button type="button" data-view="board" aria-pressed="false">Board</button>
       <button type="button" data-view="stage" aria-pressed="false">Stage</button>
+      <button type="button" data-view="model" aria-pressed="false">Model</button>
+      <span class="th-zoom"><button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button></span>
       <button type="button" id="roomBtn" class="th-room">Classroom</button>
     </div>
 
@@ -152,7 +154,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/learn-avatar.js?v=lang1"></script>
   <script src="/theater-avatars.js?v=people1"></script>
-  <script src="/theater-models.js?v=lang2"></script>
-  <script src="/theater.js?v=lang2"></script>
+  <script src="/vendor/GLTFLoader.r128.js"></script>
+  <script src="/vendor/meshopt_decoder.r128.js"></script>
+  <script src="/zoom3d.js?v=z1"></script>
+  <script src="/organs3d.js?v=o1"></script>
+  <script src="/theater-models.js?v=organ1"></script>
+  <script src="/theater.js?v=zoom1"></script>
 </body>
 </html>

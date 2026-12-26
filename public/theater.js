@@ -681,7 +681,9 @@
     // The model follows the lesson: each step brings the model for what it says.
     function stepModel() {
       const spec = modelNow();
-      if (spec && spec.key !== propKey) showProp(() => buildModel(THREE, mat, spec), spec.key);
+      if (!spec || spec.key === propKey) return;
+      if (spec.type === 'organ' && prop && prop.organ === spec.organ && prop.setFocus) { prop.setFocus(spec.focus); propKey = spec.key; return; }
+      showProp(() => buildModel(THREE, mat, spec), spec.key);
     }
     const setProp = stepModel;
     stepModel();
@@ -746,12 +748,27 @@
     let view = 'seat';
     const cam = { pos: new THREE.Vector3(0, 3, 10), look: new THREE.Vector3(0, 3.5, -6), toPos: new THREE.Vector3(), toLook: new THREE.Vector3() };
     let yaw = 0; let pitch = 0;
+    // Zoom: in the room views the camera moves part of the way toward what it looks at;
+    // in the Model view it circles the 3D model at a distance you pinch or scroll.
+    let zoom = 0; let zoomNow = 0;
+    const orbit = { yaw: 0, pitch: 0.15, dist: 4, distNow: 4 };
+    const modelCenter = () => { const v = new THREE.Vector3(); propHolder.getWorldPosition(v); return v; };
+    function zoomBy(f) {
+      if (view === 'model') { orbit.dist = Math.min(9, Math.max(0.9, orbit.dist / f)); return; }
+      zoom = Math.min(0.9, Math.max(-0.7, 1 - (1 - zoom) / f));
+    }
     function boardCenter() { const v = new THREE.Vector3(); boardMesh.getWorldPosition(v); return v; }
     function setView(v, jump) {
+      if (view !== v) { zoom = 0; if (v === 'model') orbit.fresh = true; }
       view = v; yaw = 0; pitch = 0;
       $$('.th-views [data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
       const bc = boardCenter();
-      if (v === 'board') {
+      if (v === 'model') {
+        const c = modelCenter();
+        if (jump || orbit.fresh !== false) { orbit.yaw = 0; orbit.pitch = 0.15; orbit.dist = 3.6 * anchor.scale.x * (camera.aspect < 1 ? 1.35 : 1); orbit.distNow = orbit.dist; orbit.fresh = false; }
+        cam.toLook.copy(c);
+        cam.toPos.set(c.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist, c.y + Math.sin(orbit.pitch) * orbit.dist, c.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist);
+      } else if (v === 'board') {
         const sc = anchor.scale.x;
         const fovV = (camera.fov * Math.PI) / 180;
         const needH = Math.max(BOARD_H * sc * 1.12, (BOARD_W * sc * 1.08) / Math.max(0.3, camera.aspect));
@@ -800,7 +817,7 @@
         const p = boardHit(e);
         if (p) { pending = { beat: page(), color: PEN, pts: [p] }; canvas.setPointerCapture(e.pointerId); return; }
       }
-      drag = { x: e.clientX, y: e.clientY, yaw, pitch };
+      drag = { x: e.clientX, y: e.clientY, yaw, pitch, oy: orbit.yaw, op: orbit.pitch };
       canvas.classList.add('is-grabbing');
       canvas.setPointerCapture(e.pointerId);
     });
@@ -811,6 +828,13 @@
         return;
       }
       if (!drag) return;
+      if (zoomer && zoomer.pinching) { drag.x = e.clientX; drag.y = e.clientY; drag.yaw = yaw; drag.pitch = pitch; drag.oy = orbit.yaw; drag.op = orbit.pitch; return; }
+      if (view === 'model') {
+        // Turn the model around: drag sideways to circle it, up and down to look from above or below.
+        orbit.yaw = drag.oy - (e.clientX - drag.x) * 0.008;
+        orbit.pitch = Math.max(-1.2, Math.min(1.35, drag.op + (e.clientY - drag.y) * 0.006));
+        return;
+      }
       yaw = Math.max(-1.1, Math.min(1.1, drag.yaw - (e.clientX - drag.x) * 0.004));
       pitch = Math.max(-0.5, Math.min(0.6, drag.pitch + (e.clientY - drag.y) * 0.003));
     });
@@ -820,6 +844,8 @@
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    const zoomer = window.BoardsyZoom ? window.BoardsyZoom.attach(canvas, zoomBy, { onPinchStart() { if (pending) { pending = null; drawBoard(); } } }) : null;
+    if (zoomer) zoomer.buttons($('#zoomIn'), $('#zoomOut'));
 
     // ---- every frame ----
     const clock = new THREE.Clock();
@@ -845,14 +871,22 @@
       const t = clock.elapsedTime;
       // Camera glides to the chosen view, then the drag turns it.
       const k = 1 - Math.pow(0.002, dt);
+      if (view === 'model') {
+        // Follow the orbit: where you dragged it, at the distance you zoomed to.
+        orbit.distNow += (orbit.dist - orbit.distNow) * k;
+        const c = modelCenter(); const d = orbit.distNow;
+        cam.toLook.copy(c);
+        cam.toPos.set(c.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * d, c.y + Math.sin(orbit.pitch) * d, c.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * d);
+      }
       cam.pos.lerp(cam.toPos, k); cam.look.lerp(cam.toLook, k);
-      camera.position.copy(cam.pos);
-      dir.copy(cam.look).sub(cam.pos);
+      zoomNow += (zoom - zoomNow) * k;
+      camera.position.copy(cam.pos).lerp(cam.look, view === 'model' ? 0 : zoomNow);
+      dir.copy(cam.look).sub(camera.position);
       const len = dir.length();
       dir.normalize().applyAxisAngle(yAxis, yaw);
       const side = new THREE.Vector3().crossVectors(dir, yAxis).normalize();
       dir.applyAxisAngle(side, pitch);
-      target.copy(cam.pos).addScaledVector(dir, len);
+      target.copy(camera.position).addScaledVector(dir, len);
       camera.lookAt(target);
 
       // The teacher: lips move with the voice, and they turn to point at the board with the stick.
@@ -935,7 +969,7 @@
     const m = TMod.build(THREE, mat, spec);
     m.group.position.y += 0.4; // lifted clear of the pedestal
     root.add(m.group);
-    return { group: root, sway: m.sway, update: m.update };
+    return { group: root, sway: m.sway, update: m.update, organ: m.organ, setFocus: m.setFocus };
   }
 
   // ---- drawing on the board ------------------------------------------------------------

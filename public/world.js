@@ -59,12 +59,19 @@
   let scene = null;
   let world = null;       // the hallway being shown: { doors, length, back, ... }
 
+  // Zoom works like a camera lens: pinch, scroll or the + and − buttons narrow or widen the view.
+  let baseFov = 70; let zoomF = 1;
+  function lens() {
+    camera.fov = (2 * Math.atan(Math.tan((baseFov * Math.PI) / 360) / zoomF) * 180) / Math.PI;
+    camera.updateProjectionMatrix();
+  }
+  function zoomBy(f) { zoomF = Math.min(3.5, Math.max(0.8, zoomF * f)); lens(); }
   function resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w < h ? 82 : 70;    // a wider view when a phone is held upright
-    camera.updateProjectionMatrix();
+    baseFov = w < h ? 82 : 70;    // a wider view when a phone is held upright
+    lens();
   }
   window.addEventListener('resize', resize);
   resize();
@@ -475,9 +482,12 @@
   // Drag sideways on the scene to look around; a tap on a door walks there.
   const ray = new THREE.Raycaster();
   let drag = null;
+  const zoomer = window.BoardsyZoom ? window.BoardsyZoom.attach(canvas, zoomBy) : null;
+  if (zoomer) zoomer.buttons($('#zoomIn'), $('#zoomOut'));
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: me.yaw, moved: false }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) return;
+    if (zoomer && zoomer.pinching) { drag.moved = true; drag.x = e.clientX; drag.yaw = me.yaw; return; }
     const dx = e.clientX - drag.x;
     if (Math.abs(dx) > 6) drag.moved = true;
     if (drag.moved) { me.yaw = drag.yaw - dx * 0.006; auto = null; }
