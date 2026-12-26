@@ -47,17 +47,15 @@ Return JSON only: {"title": "short set title", "items": [{"front": "...", "back"
   if (req.kind === 'word') {
     return `${head}
 Write ${n} word problems set in real life a ${who.replace(' students', '')} student knows (school, sports, shopping, cooking, travel, games). ${LEVEL_WORDS[req.level]}
-Each has 4 answer choices with exactly one correct, plus the worked steps (2 to 5 short lines) that reach the answer.
+For each problem, first work it out yourself in 2 to 5 short steps, then write 4 answer choices: the correct result and three wrong results from common mistakes. The last step must state the correct result, and "answer" must be copied exactly from that choice.
 
-Return JSON only: {"title": "short set title", "items": [{"q": "the problem (max 60 words)", "choices": ["A", "B", "C", "D"], "answer": 0, "steps": ["step 1", "step 2"], "why": "one sentence on the key idea", "level": "easy|medium|hard", "topic": "which topic it is from"}]}
-"answer" is the index (0 to 3) of the correct choice.`;
+Return JSON only: {"title": "short set title", "items": [{"q": "the problem (max 60 words)", "steps": ["step 1", "step 2"], "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "why": "one sentence on the key idea", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
   }
   return `${head}
 Write ${n} multiple-choice questions. ${LEVEL_WORDS[req.level]}${topics.length > 1 ? ' Spread the questions across the topics.' : ''}
-Each has 4 choices with exactly one correct. Wrong choices should be the mistakes students really make.
+For each question, first work out the correct answer yourself, then write 4 choices: the correct one and three wrong ones from mistakes students really make. "answer" must be copied exactly from the correct choice.
 
-Return JSON only: {"title": "short set title", "items": [{"q": "the question (max 40 words)", "choices": ["A", "B", "C", "D"], "answer": 0, "why": "one sentence on why the answer is right", "level": "easy|medium|hard", "topic": "which topic it is from"}]}
-"answer" is the index (0 to 3) of the correct choice.`;
+Return JSON only: {"title": "short set title", "items": [{"q": "the question (max 40 words)", "why": "one sentence on why the answer is right", "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
 }
 
 function safeJson(text) {
@@ -66,6 +64,19 @@ function safeJson(text) {
   const end = s.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
   try { return JSON.parse(s.slice(start, end + 1)); } catch (_) { return null; }
+}
+
+// The model names the right choice by its text (or, from older prompts, its
+// index). Returns the index, or -1 when it matches no choice.
+const norm = (v) => String(v == null ? '' : v).toLowerCase().replace(/^[a-e][.)]\s+/, '').replace(/[\s$,]+/g, '').replace(/\.$/, '');
+function answerIndex(answer, choices) {
+  if (typeof answer === 'number') return Number.isInteger(answer) ? answer : -1;
+  const a = String(answer == null ? '' : answer).trim();
+  if (/^\d$/.test(a)) return Number(a);
+  if (/^[A-E]$/.test(a)) return 'ABCDE'.indexOf(a);
+  const exact = choices.findIndex((c) => c === clip(a, 160));
+  if (exact >= 0) return exact;
+  return choices.findIndex((c) => norm(c) === norm(a));
 }
 
 function normalize(payload, topics, req) {
@@ -81,7 +92,7 @@ function normalize(payload, topics, req) {
     items = payload.items.map((it) => {
       if (!it) return null;
       const choices = (Array.isArray(it.choices) ? it.choices : []).map((c) => clip(c, 160)).filter(Boolean).slice(0, 5);
-      const answer = Number(it.answer);
+      const answer = answerIndex(it.answer, choices);
       if (choices.length < 2 || !Number.isInteger(answer) || answer < 0 || answer >= choices.length) return null;
       if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) return null;
       const out = {
@@ -106,6 +117,27 @@ function normalize(payload, topics, req) {
   return { kind: req.kind, level: req.kind === 'flashcards' ? null : req.level, title, items };
 }
 
+// A second, separate pass solves every question again without seeing the
+// answer. Only questions where both passes agree are kept, so a student is
+// never told a right answer is wrong.
+function buildCheckPrompt(items, topics) {
+  const t0 = topics[0] || {};
+  const list = items.map((it, k) => `${k + 1}. ${it.q}\n${it.choices.map((c, j) => `   ${'ABCDE'[j]}. ${c}`).join('\n')}`).join('\n');
+  return `You are checking a ${gradeText(t0.grade)} ${t0.subject || ''} answer key. Solve each problem carefully on your own, then pick the one correct choice. If no choice is correct, or more than one is, answer "X".
+
+${list}
+
+Return JSON only: {"answers": ["A", "C", ...]} with one letter per problem, in order.`;
+}
+
+async function verify(items, topics, callAI) {
+  let reply;
+  try { reply = safeJson(await callAI(buildCheckPrompt(items, topics))); } catch (_) { return null; }
+  const got = reply && Array.isArray(reply.answers) ? reply.answers : null;
+  if (!got || got.length !== items.length) return null;
+  return items.filter((it, k) => 'ABCDE'.indexOf(String(got[k] || '').trim().toUpperCase().charAt(0)) === it.answer);
+}
+
 const cache = new Map();
 const CACHE_MAX = 300;
 
@@ -116,9 +148,15 @@ async function make(topics, req, { callAI }) {
   if (!req.fresh && cache.has(key)) return { ...cache.get(key), cached: true };
   if (!callAI) throw Object.assign(new Error('Athena is busy right now. Try again in a minute.'), { status: 503 });
   let result = null;
+  const need = Math.min(3, req.count);
   for (let attempt = 0; attempt < 2 && !result; attempt++) {
     // eslint-disable-next-line no-await-in-loop
-    result = normalize(safeJson(await callAI(buildPrompt(topics, req))), topics, req);
+    const draft = normalize(safeJson(await callAI(buildPrompt(topics, req))), topics, req);
+    if (!draft || req.kind === 'flashcards') { result = draft; continue; }
+    // eslint-disable-next-line no-await-in-loop
+    const checked = await verify(draft.items, topics, callAI);
+    // If the check itself could not run, nothing is shown rather than an unchecked key.
+    if (checked && checked.length >= need) result = Object.assign(draft, { items: checked });
   }
   if (!result) throw Object.assign(new Error("Athena couldn't write these just now. Try again."), { status: 502 });
   result.topics = topics.map((t) => ({ id: t.id, title: t.title, grade: t.grade, subject: t.subject }));
@@ -158,4 +196,4 @@ function toCards(kind, items) {
   });
 }
 
-module.exports = { KINDS, LEVELS, cleanRequest, buildPrompt, normalize, make, toCards, toSlides, _cache: cache };
+module.exports = { KINDS, LEVELS, cleanRequest, buildPrompt, buildCheckPrompt, normalize, answerIndex, verify, make, toCards, toSlides, _cache: cache };
