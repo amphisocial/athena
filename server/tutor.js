@@ -198,7 +198,9 @@ Return ONLY JSON: { "answer": "your spoken answer" }`;
 }
 
 // ---- cache + public API ------------------------------------------------------
-const cache = new Map(); // `${topicId}|${style}` -> lesson
+const I18N = require('./i18n');
+const cache = new Map(); // `${topicId}|${style}` (plus `|es` or `|fr`) -> lesson
+const cacheKey = (topic, st, lg) => `${topic.id || topic.title}|${st}${lg && lg !== 'en' ? `|${lg}` : ''}`;
 const CACHE_MAX = 2000;
 
 function remember(k, v) {
@@ -207,37 +209,46 @@ function remember(k, v) {
 }
 
 // topic: { id, title, grade, subject, strand }
-async function explain(topic, { style = 'normal', callAI } = {}) {
+async function explain(topic, { style = 'normal', lang = 'en', callAI } = {}) {
   if (!topic || !topic.title) throw new Error('Unknown topic.');
   const st = STYLES[style] ? style : 'normal';
-  const k = `${topic.id || topic.title}|${st}`;
+  const lg = I18N.norm(lang);
+  const k = cacheKey(topic, st, lg);
   if (cache.has(k)) return { ...cache.get(k), cached: true };
 
   let lesson = null;
   if (typeof callAI === 'function') {
     try {
-      lesson = normalizeLesson(safeJson(await callAI(buildPrompt(topic, st))), topic);
+      lesson = normalizeLesson(safeJson(await callAI(buildPrompt(topic, st) + I18N.instruction(lg))), topic);
+      if (lesson && lg !== 'en') lesson.lang = lg;
     } catch (e) {
       console.warn(`[tutor] AI explain failed for ${topic.id || topic.title}: ${e.message}`);
     }
   }
-  if (!lesson) lesson = fallbackLesson(topic, st);
+  if (!lesson) {
+    // The hand-written library is in English; it is translated when the student reads another language.
+    lesson = fallbackLesson(topic, st);
+    if (lesson && lg !== 'en') {
+      lesson = await I18N.translateLesson(lesson, lg, callAI);
+      if (lesson.lang !== lg) return { ...lesson, cached: false };   // still English: don't keep it for this language
+    }
+  }
   if (!lesson) return null;
   remember(k, lesson);
   return { ...lesson, cached: false };
 }
 
-async function ask(topic, question, { beat = '', callAI } = {}) {
+async function ask(topic, question, { beat = '', lang = 'en', callAI } = {}) {
   const q = clip(question, 300);
   if (!q) throw new Error('Ask a question first.');
   if (typeof callAI !== 'function') return null;
-  const reply = await callAI(buildAskPrompt(topic, q, beat));
+  const reply = await callAI(buildAskPrompt(topic, q, beat) + I18N.instruction(lang));
   const parsed = safeJson(reply);
   const text = plain(parsed && typeof parsed.answer === 'string' ? parsed.answer : (parsed ? '' : reply));
   return clip(text, 600) || null;
 }
 
 module.exports = {
-  explain, ask, visualFor, normalizeLesson, fallbackLesson, buildPrompt, safeJson,
+  explain, ask, visualFor, normalizeLesson, fallbackLesson, buildPrompt, buildAskPrompt, safeJson, cacheKey,
   _cache: cache
 };

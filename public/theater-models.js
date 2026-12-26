@@ -536,8 +536,11 @@
   // ======================================================================
   // A topic's own model, for steps that name nothing specific
   // ======================================================================
+  // In Spanish or French the topic keeps its English name as titleEn; models are picked from that.
+  const english = (topic) => (topic && topic.titleEn ? Object.assign({}, topic, { title: topic.titleEn, strand: topic.strandEn || topic.strand }) : topic);
   function topicSpec(topic) {
     if (!topic) return { type: 'cards', terms: ['Pick a topic'] };
+    topic = english(topic);
     const subject = String(topic.subject || '').toLowerCase();
     const T3 = (a, b, rule) => ({ type: 'triangles', a: { name: 'ABC', sides: a, angles: [] }, b: { name: 'DEF', sides: b, angles: [] }, rule });
     const mathRules = (has) => {
@@ -629,7 +632,7 @@
   //   ctx = { lesson, step (-1 = hook, beats.length = check), topic, answer }
   function specFor(ctx) {
     const L = ctx && ctx.lesson;
-    const topic = ctx && ctx.topic;
+    const topic = english(ctx && ctx.topic);
     const topicText = topic ? `${topic.title || ''} ${topic.strand || ''}` : '';
     const key = (s, from) => Object.assign({ key: `${s.type}:${JSON.stringify(s)}`, from }, s);
     if (ctx && ctx.answer && ctx.answer.a) {

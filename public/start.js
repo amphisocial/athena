@@ -33,7 +33,7 @@
   const ROLE_LABEL = { student: 'Student', parent: 'Parent', teacher: 'Teacher' };
 
   // ---- screens ----------------------------------------------------------------
-  const VIEWS = ['roleView', 'modeView', 'gradeView', 'subjectView', 'homeView', 'multiView'];
+  const VIEWS = ['langView', 'roleView', 'modeView', 'gradeView', 'subjectView', 'homeView', 'multiView'];
   function show(id) {
     VIEWS.forEach((v) => { $('#' + v).hidden = v !== id; });
     window.scrollTo(0, 0);
@@ -41,6 +41,16 @@
   }
 
   function askRole() { show('roleView'); }
+
+  // The very first question: which language. The page reloads in it.
+  const I18N = window.BoardsyI18n || null;
+  function askLang() { show('langView'); }
+  function pickLang(l) {
+    if (!I18N) { askRole(); return; }
+    const same = I18N.lang() === l && I18N.chosen();
+    I18N.set(l);
+    if (same) askRole(); else location.href = '/start';
+  }
 
   // Students can walk a 3D school (/world) or use the lists here.
   function askMode() { show('modeView'); }
@@ -231,7 +241,7 @@
 
   // ---- wiring ------------------------------------------------------------------
   function wire() {
-    $$('.st-role').forEach((b) => b.addEventListener('click', () => {
+    $$('.st-role[data-role]').forEach((b) => b.addEventListener('click', () => {
       draft = { role: b.dataset.role, grades: P && P.role === b.dataset.role && Array.isArray(P.grades) ? P.grades.slice() : [], subject: (P && P.subject) || 'math' };
       if (draft.role === 'student') askMode(); else askGrade();
     }));
@@ -241,6 +251,8 @@
       if (!$('#subjectView').hidden) { if (draft.role === 'student') draft.grades = []; askGrade(); } else if (!$('#gradeView').hidden && draft.role === 'student') askMode(); else askRole();
     }));
     $('#changeBtn').addEventListener('click', askRole);
+    $$('.st-lang').forEach((b) => b.addEventListener('click', () => pickLang(b.dataset.lang)));
+    $('#langLink').addEventListener('click', (e) => { e.preventDefault(); askLang(); });
     $('#modeSimple').addEventListener('click', askGrade);
     // Game mode picks grade and subject inside the 3D school; saving now keeps
     // the home page from sending them back here.
@@ -263,7 +275,11 @@
   const qs = new URLSearchParams(location.search);
   const wantsChange = qs.get('change') === '1';
   const hasGrades = P && P.role && Array.isArray(P.grades) && P.grades.length;
-  if (qs.get('pick') === '1') {
+  if (qs.get('restart') === '1' || (I18N && !I18N.chosen())) {
+    // Home on any page starts over here, from the language question.
+    P = null; draft = { role: null, grades: [], subject: 'math' };
+    askLang();
+  } else if (qs.get('pick') === '1') {
     // The Boardsy logo on every page lands here: skip what we already know
     // (who they are, then their grades) and ask the next thing, ending at the
     // subject. Picking a subject then opens the topics as usual.
