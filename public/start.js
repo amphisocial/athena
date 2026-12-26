@@ -33,7 +33,7 @@
   const ROLE_LABEL = { student: 'Student', parent: 'Parent', teacher: 'Teacher' };
 
   // ---- screens ----------------------------------------------------------------
-  const VIEWS = ['roleView', 'gradeView', 'subjectView', 'homeView', 'multiView'];
+  const VIEWS = ['roleView', 'modeView', 'gradeView', 'subjectView', 'homeView', 'multiView'];
   function show(id) {
     VIEWS.forEach((v) => { $('#' + v).hidden = v !== id; });
     window.scrollTo(0, 0);
@@ -41,6 +41,9 @@
   }
 
   function askRole() { show('roleView'); }
+
+  // Students can walk a 3D school (/world) or use the lists here.
+  function askMode() { show('modeView'); }
 
   function askGrade() {
     const many = draft.role !== 'student';
@@ -102,6 +105,7 @@
     if (P.role === 'student') {
       q.innerHTML = `
         <a class="is-main" href="/learn"><b>Learn today's idea with Athena</b><small>The owl explains one ${subj} topic at a time</small></a>
+        <a href="/world#${new URLSearchParams({ grade: P.grade, subject: P.subject }).toString()}"><b>🎮 Game mode</b><small>Walk the 3D school to your topics</small></a>
         <button type="button" data-multi="test"><b>Timed test</b><small>Pick topics you've covered</small></button>
         <button type="button" data-multi="questions"><b>Quiz me</b><small>Mixed questions, no clock</small></button>`;
     } else if (P.role === 'parent') {
@@ -226,15 +230,19 @@
   // ---- wiring ------------------------------------------------------------------
   function wire() {
     $$('.st-role').forEach((b) => b.addEventListener('click', () => {
-      draft = { role: b.dataset.role, grades: P && P.role === b.dataset.role ? P.grades.slice() : [], subject: (P && P.subject) || 'math' };
-      askGrade();
+      draft = { role: b.dataset.role, grades: P && P.role === b.dataset.role && Array.isArray(P.grades) ? P.grades.slice() : [], subject: (P && P.subject) || 'math' };
+      if (draft.role === 'student') askMode(); else askGrade();
     }));
     $('#gradeNext').addEventListener('click', () => draft.grades.length && askSubject());
     $$('.st-subject').forEach((b) => b.addEventListener('click', () => finishSetup(b.dataset.subject)));
     $$('[data-back]').forEach((b) => b.addEventListener('click', () => {
-      if (!$('#subjectView').hidden) { if (draft.role === 'student') draft.grades = []; askGrade(); } else askRole();
+      if (!$('#subjectView').hidden) { if (draft.role === 'student') draft.grades = []; askGrade(); } else if (!$('#gradeView').hidden && draft.role === 'student') askMode(); else askRole();
     }));
     $('#changeBtn').addEventListener('click', askRole);
+    $('#modeSimple').addEventListener('click', askGrade);
+    // Game mode picks grade and subject inside the 3D school; saving now keeps
+    // the home page from sending them back here.
+    $('#modeGame').addEventListener('click', () => { store(Object.assign({}, P || {}, { role: 'student', mode: 'game', at: Date.now() })); });
     $$('#homeView .lx-seg button').forEach((b) => b.addEventListener('click', () => { P.subject = b.dataset.subject; store(P); syncLearn(); home(); }));
     $('#sheetClose').addEventListener('click', () => $('#topicSheet').close());
     $('#topicSheet').addEventListener('click', (e) => { if (e.target === $('#topicSheet')) $('#topicSheet').close(); });

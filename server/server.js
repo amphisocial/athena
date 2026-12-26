@@ -3047,6 +3047,7 @@ app.post('/api/practice/save', requireUser, async (req, res) => {
 
 app.get('/start', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'start.html')));
 app.get('/practice', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'practice.html')));
+app.get('/world', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'world.html')));
 app.get('/learn', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'learn.html')));
 app.get('/teach', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'teach.html')));
 

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/img/boardsy-logo.png?v=boardsy13" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#1e293b" />
+  <title>Boardsy | Game mode</title>
+  <meta name="robots" content="noindex" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/world.css?v=world1" />
+</head>
+<body data-page="world">
+  <div class="wd-app" id="app">
+    <canvas id="scene" aria-label="A 3D school hallway. Use the arrow keys to walk, or pick a door from the list."></canvas>
+
+    <header class="wd-top">
+      <a class="wd-chip" href="/start" id="simpleLink" aria-label="Switch to the simple view">📋 Simple view</a>
+      <nav class="wd-crumbs" id="crumbs" aria-label="Where you are"></nav>
+      <button class="wd-chip" type="button" id="doorsBtn" aria-haspopup="dialog">🚪 Doors</button>
+    </header>
+
+    <div class="wd-say" id="say" aria-live="polite">
+      <span class="wd-owl" aria-hidden="true">🦉</span>
+      <p id="sayText">Hi! I'm Athena. Follow me to your grade's door.</p>
+      <button class="wd-follow" type="button" id="followBtn">Follow Athena</button>
+    </div>
+
+    <p class="wd-hint" id="hint">Arrow keys to walk · Click a door to go there</p>
+
+    <div class="wd-pad" id="pad" aria-hidden="true">
+      <button type="button" data-key="up" class="up">▲</button>
+      <button type="button" data-key="left" class="left">◀</button>
+      <button type="button" data-key="down" class="down">▼</button>
+      <button type="button" data-key="right" class="right">▶</button>
+    </div>
+
+    <div class="wd-fade" id="fade"></div>
+
+    <div class="wd-nogl" id="nogl" hidden>
+      <h1>Game mode needs a newer browser</h1>
+      <p>This device can't draw the 3D school. The simple view has all the same topics and practice.</p>
+      <a class="wd-btn" href="/start">Go to the simple view</a>
+    </div>
+  </div>
+
+  <!-- Every door as a list: for screen readers, keyboards, and anyone who'd rather tap. -->
+  <dialog class="wd-sheet" id="doorSheet" aria-labelledby="doorSheetTitle">
+    <div class="wd-sheet-head"><h2 id="doorSheetTitle">Doors here</h2><button type="button" class="wd-x" data-close aria-label="Close">✕</button></div>
+    <div class="wd-doorlist" id="doorList"></div>
+  </dialog>
+
+  <!-- A topic door opens this: the same choices as the simple view. -->
+  <dialog class="wd-sheet" id="topicSheet" aria-labelledby="topicTitle">
+    <div class="wd-sheet-head"><div><p class="wd-kicker" id="topicKicker"></p><h2 id="topicTitle"></h2></div><button type="button" class="wd-x" data-close aria-label="Close">✕</button></div>
+    <div class="wd-level" role="radiogroup" aria-label="Level">
+      <button type="button" role="radio" data-level="easy" aria-checked="false">Easy</button>
+      <button type="button" role="radio" data-level="medium" aria-checked="true">Medium</button>
+      <button type="button" role="radio" data-level="hard" aria-checked="false">Hard</button>
+    </div>
+    <div class="wd-actions" id="topicActions"></div>
+    <button type="button" class="wd-btn wd-ghost" data-close>Keep exploring</button>
+  </dialog>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/world.js?v=world1"></script>
+</body>
+</html>
