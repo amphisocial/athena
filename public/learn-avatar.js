@@ -12,6 +12,9 @@
  *   stop()                    stop talking
  *   setMuted(bool), isMuted()
  *   mood(name)                'happy' | 'think' | '' (eyes/brow pose)
+ *   setStyle({ lang, prefer, gender, pitch, rate })   a voice for a stage character
+ *   hasLang('en-GB'), voiceInfo()                    what this device's voices can do
+ *   mouth(t)                  how open the mouth is now (0..1), for lip movement
  */
 (function () {
   'use strict';
@@ -59,10 +62,28 @@
   let voice = null;
   let current = null; // { resolve, timer }
 
+  // A voice style can ask for an accent (lang), a man's or woman's voice, and a pitch
+  // and speed. The 3D theater sets one for each stage character.
+  let style = null;   // { lang, prefer, gender, pitch, rate }
+  const FEMALE = /samantha|karen|moira|tessa|serena|fiona|victoria|allison|ava|susan|zira|aria|jenny|libby|sonia|natasha|veena|catherine|kate|female|hazel|heera|neerja|emily|joanna|salli|kimberly|nicky|martha|ellie/i;
+  const MALE = /daniel|alex\b|fred|rishi|oliver|arthur|gordon|\btom\b|aaron|\bmale|david|mark|guy|ryan|thomas|\blee\b|ravi|prabhat|james|william|liam|george|rocko|grandpa|reed|eddy/i;
+  const enVoices = () => (synth ? synth.getVoices().filter((v) => /^en(-|_|$)/i.test(v.lang)) : []);
+  const sameLang = (v, lang) => String(v.lang).replace('_', '-').toLowerCase() === String(lang).toLowerCase();
+
   function pickVoice() {
     if (!synth) return null;
-    const vs = synth.getVoices().filter((v) => /^en(-|_|$)/i.test(v.lang));
+    const vs = enVoices();
     if (!vs.length) return null;
+    if (style && style.lang) {
+      let pool = vs.filter((v) => sameLang(v, style.lang));
+      if (style.prefer) { const p = pool.filter((v) => style.prefer.test(v.name)); if (p.length) pool = p; }
+      if (!pool.length) pool = vs.filter((v) => /en-US/i.test(v.lang));
+      if (!pool.length) pool = vs;
+      const want = style.gender === 'm' ? MALE : style.gender === 'f' ? FEMALE : null;
+      const byGender = want ? pool.filter((v) => want.test(v.name)) : [];
+      const local = (list) => list.find((v) => v.localService) || list[0];
+      return local(byGender.length ? byGender : pool);
+    }
     const prefer = ['Samantha', 'Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Karen', 'Moira', 'Tessa', 'Serena'];
     for (const name of prefer) {
       const v = vs.find((x) => x.name.indexOf(name) === 0);
@@ -70,10 +91,26 @@
     }
     return vs.find((v) => /en-US/i.test(v.lang)) || vs[0];
   }
-  if (synth) {
+  function setStyle(next) {
+    style = next || null;
     voice = pickVoice();
-    if (typeof synth.addEventListener === 'function') synth.addEventListener('voiceschanged', () => { voice = pickVoice(); });
-    else synth.onvoiceschanged = () => { voice = pickVoice(); };
+  }
+  // Whether this device has a voice for an accent, like en-GB.
+  const hasLang = (lang) => enVoices().some((v) => sameLang(v, lang));
+  // Whether the chosen voice is a man's or a woman's, as far as its name tells.
+  function voiceInfo() {
+    if (!voice) voice = pickVoice();
+    if (!voice) return null;
+    return { name: voice.name, lang: voice.lang, gender: MALE.test(voice.name) ? 'm' : FEMALE.test(voice.name) ? 'f' : '' };
+  }
+  // How open the mouth is right now (0 to 1), timed to the words when the browser says where it is.
+  let lastWord = 0;
+  function mouth(t) {
+    if (!current) return 0;
+    const since = (performance.now() - lastWord) / 1000;
+    const wobble = 0.55 + 0.45 * Math.sin(t * 17) * Math.sin(t * 5.3);
+    if (since < 0.35) return Math.max(0.15, (1 - since / 0.35) * 0.9 + wobble * 0.25);
+    return Math.max(0.08, wobble * 0.8);
   }
 
   function owls() { return Array.prototype.slice.call(document.querySelectorAll('[data-owl]')); }
@@ -186,7 +223,15 @@
       if (!voice) voice = pickVoice();
       if (voice) u.voice = voice;
       u.lang = (voice && voice.lang) || 'en-US';
-      u.rate = 1.0; u.pitch = 1.1;
+      // With a man's character but only a woman's voice on the device (or the other way round), the pitch helps.
+      let pitch = style && style.pitch ? style.pitch : 1.1;
+      if (style && style.gender && voice) {
+        const vg = MALE.test(voice.name) ? 'm' : FEMALE.test(voice.name) ? 'f' : '';
+        if (style.gender === 'm' && vg !== 'm') pitch = Math.min(pitch, 0.7);
+        if (style.gender === 'f' && vg === 'm') pitch = Math.max(pitch, 1.35);
+      }
+      u.rate = style && style.rate ? style.rate : 1.0; u.pitch = Math.max(0.1, Math.min(2, pitch));
+      u.onboundary = () => { lastWord = performance.now(); };
       let started = false;
       u.onstart = () => { started = true; if (blockedLine === line) blockedLine = null; hideTapHint(); };
       u.onend = finish;
@@ -223,5 +268,5 @@
     if (muted) { blockedLine = null; hideTapHint(); }
   }
 
-  window.AthenaAvatar = { mountAll, speak, stop, setMuted, isMuted: () => muted, mood, hasVoice: () => !!synth };
+  window.AthenaAvatar = { mountAll, speak, stop, setMuted, isMuted: () => muted, mood, hasVoice: () => !!synth, setStyle, hasLang, voiceInfo, mouth };
 })();

@@ -41,8 +41,25 @@
     stop() {}, setMuted() {}, isMuted: () => true, mood() {}, mountAll() {}
   };
 
+  // ---- who teaches on the stage ---------------------------------------------------
+  // The person picks a teacher (and an accent). It's saved on this device, so a
+  // teacher's pick is their default, and in their live classes every student sees
+  // and hears the same teacher.
+  const AV = window.TheaterAvatars || null;
+  const AV_KEY = 'boardsy.theater.avatar';
+  const savedAv = loadJSON(localStorage, AV_KEY) || {};
+  const mine = { avatar: AV ? AV.get(savedAv.avatar).id : 'owl', accent: /^[a-z]{2,5}$/.test(String(savedAv.accent || '')) ? savedAv.accent : '' };
+  let classAv = null;       // in someone else's live class: the teacher's pick
+  const curAv = () => classAv || mine;
+  const avInfo = () => (AV ? AV.get(curAv().avatar) : { id: 'owl', name: 'Athena', emoji: '🦉', hello: '', right: 'Yes, you got it!', wrong: 'Not quite.' });
+  const teacherName = () => { const n = avInfo().name; return n === 'Athena the owl' ? 'Athena' : n; };
+  function applyVoice() {
+    if (AV && Owl.setStyle) { try { Owl.setStyle(AV.voiceStyle(curAv().avatar, curAv().accent)); } catch (_) {} }
+  }
+  applyVoice();
+
   // ---- lesson state -------------------------------------------------------------
-  const T = { topic: null, lesson: null, step: -1, playing: false, reveal: false, answer: null, loading: false, error: '' };
+  const T = { topic: null, lesson: null, step: -1, playing: false, reveal: false, pick: null, answer: null, loading: false, error: '' };
   let speakSeq = 0;
   let talking = false;
   let room = 'theater';
@@ -52,7 +69,36 @@
   let pending = null;       // the stroke being drawn
 
   const nBeats = () => (T.lesson && Array.isArray(T.lesson.beats) ? T.lesson.beats.length : 0);
-  const hasCheck = () => Boolean(T.lesson && T.lesson.check && T.lesson.check.q);
+  // The quick check comes in two shapes: AI lessons give choices and the index of
+  // the right one ({ q, choices, answer, why }); library lessons give { q, reveal }.
+  const LETTERS = 'ABCD';
+  function checkInfo() {
+    const c = T.lesson && T.lesson.check;
+    if (!c || !String(c.q || '').trim()) return null;
+    const choices = Array.isArray(c.choices) ? c.choices.slice(0, 4).map((x) => String(x == null ? '' : x).trim()) : [];
+    let answer = -1;
+    if (typeof c.answer === 'number' || /^\d+$/.test(String(c.answer == null ? '' : c.answer).trim())) answer = Number(c.answer);
+    else if (typeof c.answer === 'string') {
+      const a = c.answer.trim().toLowerCase();
+      answer = choices.findIndex((x) => x.toLowerCase() === a);
+      if (answer < 0 && /^[a-d]$/.test(a)) answer = LETTERS.toLowerCase().indexOf(a);
+    }
+    if (!(answer >= 0 && answer < choices.length && choices[answer])) answer = -1;
+    const why = String(c.why || '').trim();
+    const right = answer >= 0 ? `The answer is ${LETTERS[answer]}: ${choices[answer]}.` : '';
+    const reveal = String(c.reveal || '').trim() || [right, why].filter(Boolean).join(' ') || 'Talk it over: how did you work it out?';
+    return { q: String(c.q).trim(), choices: choices.filter(Boolean).length ? choices : [], answer, why, reveal };
+  }
+  const hasCheck = () => Boolean(checkInfo());
+  // What the teacher says when the answer is shown, with a word for the student's pick.
+  function revealText() {
+    const ck = checkInfo();
+    if (!ck) return '';
+    const a = avInfo();
+    let pre = '';
+    if (T.pick != null && ck.answer >= 0) pre = T.pick === ck.answer ? `${a.right} ` : `${a.wrong} `;
+    return pre + ck.reveal;
+  }
   const lastStep = () => (hasCheck() ? nBeats() : nBeats() - 1);
   const isStudent = () => Boolean(live && live.role === 'student');
   const isHost = () => Boolean(live && live.role === 'host');
@@ -61,11 +107,19 @@
   function textFor(step) {
     const L = T.lesson;
     if (!L) return '';
-    if (step < 0) return L.hook || '';
-    if (step < nBeats()) return (L.beats[step] && L.beats[step].say) || '';
-    if (hasCheck()) return T.reveal ? (L.check.reveal || '') : `Quick check. ${L.check.q}`;
+    if (step < 0) return [avInfo().hello, L.hook].filter(Boolean).join(' ');
+    if (step < nBeats()) return (L.beats[step] && (L.beats[step].say || L.beats[step].board)) || '';
+    const ck = checkInfo();
+    if (ck) {
+      if (T.reveal) return revealText();
+      const opts = ck.choices.length ? ` ${ck.choices.map((c, i) => `${LETTERS[i]}: ${c}.`).join(' ')}` : '';
+      return `Quick check. ${ck.q}${opts}`;
+    }
     return '';
   }
+  // The lesson has nothing left to say: the last step, and the answer is shown.
+  const atEnd = () => Boolean(T.lesson) && !T.answer && T.step >= lastStep() && (!hasCheck() || T.reveal);
+  const atCheck = () => Boolean(T.lesson) && !T.answer && hasCheck() && T.step === nBeats();
 
   // ---- the whiteboard (a canvas, used as a texture on the stage) ------------------
   const BW = 2048; const BH = 1024;
@@ -123,6 +177,62 @@
     g.stroke();
   }
 
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+  }
+
+  // The quick check: the question, then the choices as big lettered cards. Once the
+  // answer is shown, the right card turns green (a wrong pick red) and the reason shows.
+  function drawCheck(g, body) {
+    const ck = checkInfo();
+    const n = ck.choices.length;
+    if (!n) {
+      const yQ = fitText(g, ck.q, { x: body.x, y: body.y, w: body.w, h: T.reveal ? body.h * 0.52 : body.h }, { max: 92, min: 40, weight: 700, valign: T.reveal ? 'top' : 'middle' });
+      if (T.reveal) {
+        g.fillStyle = '#dcfce7'; g.fillRect(body.x - 30, yQ + 10, body.w + 60, BH - yQ - 60);
+        fitText(g, ck.reveal, { x: body.x, y: yQ + 30, w: body.w, h: BH - yQ - 100 }, { max: 76, min: 32, weight: 700, color: '#166534' });
+      }
+      return;
+    }
+    const showWhy = T.reveal && (ck.why || ck.answer < 0);
+    const qH = showWhy ? 190 : 250;
+    fitText(g, ck.q, { x: body.x, y: body.y - 10, w: body.w, h: qH }, { max: 84, min: 36, weight: 700 });
+    const whyH = showWhy ? 170 : 0;
+    const top = body.y + qH + 10;
+    const area = BH - 40 - top - whyH;
+    const cols = n > 2 ? 2 : n; const rows = Math.ceil(n / cols);
+    const gap = 28;
+    const left = body.x - 40; const wAll = body.w + 80;
+    const cw = (wAll - gap * (cols - 1)) / cols;
+    const ch = Math.min(190, (area - gap * (rows - 1)) / rows);
+    for (let i = 0; i < n; i += 1) {
+      const x = left + (i % cols) * (cw + gap);
+      const y = top + Math.floor(i / cols) * (ch + gap);
+      const right = T.reveal && i === ck.answer;
+      const wrongPick = T.reveal && T.pick === i && i !== ck.answer;
+      const picked = !T.reveal && T.pick === i;
+      const faded = T.reveal && !right && !wrongPick && ck.answer >= 0;
+      const edge = right ? '#16a34a' : wrongPick ? '#dc2626' : picked ? '#2563eb' : faded ? '#cbd5e1' : '#93c5fd';
+      g.fillStyle = right ? '#dcfce7' : wrongPick ? '#fee2e2' : picked ? '#dbeafe' : faded ? '#f8fafc' : '#eff6ff';
+      rrect(g, x, y, cw, ch, 28); g.fill();
+      g.lineWidth = picked || right || wrongPick ? 10 : 5; g.strokeStyle = edge; rrect(g, x, y, cw, ch, 28); g.stroke();
+      const r = Math.min(ch * 0.32, 58);
+      g.fillStyle = edge; g.beginPath(); g.arc(x + 30 + r, y + ch / 2, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff'; g.font = `800 ${Math.round(r * 1.1)}px Inter, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(LETTERS[i], x + 30 + r, y + ch / 2 + 2);
+      const mark = right ? '✓' : wrongPick ? '✗' : '';
+      const markW = mark ? 90 : 20;
+      fitText(g, ck.choices[i], { x: x + 60 + r * 2, y: y + 8, w: cw - (90 + r * 2) - markW, h: ch - 16 }, { max: 74, min: 30, weight: 700, align: 'left', color: faded ? '#94a3b8' : '#0f1e35' });
+      if (mark) { g.fillStyle = edge; g.font = '800 80px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(mark, x + cw - 55, y + ch / 2 + 4); }
+    }
+    if (showWhy) {
+      const y = BH - 40 - whyH + 14;
+      g.fillStyle = '#f0fdf4'; rrect(g, left, y, wAll, whyH - 14, 24); g.fill();
+      fitText(g, ck.why || ck.reveal, { x: left + 40, y: y + 6, w: wAll - 80, h: whyH - 26 }, { max: 60, min: 28, weight: 600, color: '#166534' });
+    }
+  }
+
   function drawBoard() {
     const g = bg;
     g.fillStyle = '#fdfdfb'; g.fillRect(0, 0, BW, BH);
@@ -149,9 +259,9 @@
 
     const body = { x: 110, y: 190, w: BW - 220, h: BH - 260 };
     const L = T.lesson;
-    if (T.loading) fitText(g, 'Athena is getting the lesson ready…', body, { max: 84, color: '#64748b', weight: 600 });
+    if (T.loading) fitText(g, 'Getting the lesson ready…', body, { max: 84, color: '#64748b', weight: 600 });
     else if (T.error) fitText(g, T.error, body, { max: 70, color: '#b91c1c', weight: 600 });
-    else if (!L) fitText(g, 'Pick a topic, and Athena will explain it here.', body, { max: 90, color: '#475569', weight: 700 });
+    else if (!L) fitText(g, `Pick a topic, and ${teacherName()} will explain it here.`, body, { max: 90, color: '#475569', weight: 700 });
     else if (T.answer) {
       const y = fitText(g, `You asked: ${T.answer.q}`, { x: body.x, y: body.y, w: body.w, h: 170 }, { max: 58, min: 34, color: '#6d28d9', align: 'left', valign: 'top' });
       fitText(g, T.answer.a || 'Athena is thinking…', { x: body.x, y: y + 10, w: body.w, h: BH - y - 70 }, { max: 72, min: 32, weight: 600, align: 'left', valign: 'top', color: T.answer.a ? '#0f1e35' : '#64748b' });
@@ -163,13 +273,10 @@
       const b = L.beats[T.step] || {};
       fitText(g, b.board || b.say || '', body, { max: 150, min: 44, weight: 800 });
     } else if (hasCheck()) {
-      const yQ = fitText(g, L.check.q, { x: body.x, y: body.y, w: body.w, h: T.reveal ? body.h * 0.52 : body.h }, { max: 92, min: 40, weight: 700, valign: T.reveal ? 'top' : 'middle' });
-      if (T.reveal) {
-        g.fillStyle = '#dcfce7'; g.fillRect(body.x - 30, yQ + 10, body.w + 60, BH - yQ - 60);
-        fitText(g, L.check.reveal || '', { x: body.x, y: yQ + 30, w: body.w, h: BH - yQ - 100 }, { max: 76, min: 32, weight: 700, color: '#166534' });
-      }
+      drawCheck(g, body);
     }
 
+    if (scene3d && scene3d.stepModel) { try { scene3d.stepModel(mathNow()); } catch (_) {} }
     const p = page();
     strokes.forEach((s) => { if (s.beat === p) drawStroke(g, s); });
     if (pending) drawStroke(g, pending);
@@ -181,9 +288,17 @@
   function capForStep() {
     if (T.loading) return setCap('Let me get the lesson ready…');
     if (T.error) return setCap(esc(T.error));
-    if (!T.lesson) return setCap('Pick a topic and Athena will explain it on the big board.');
-    const t = textFor(T.step);
-    setCap(esc(t) + (T.step < 0 && !T.playing && !isStudent() ? ' <span class="th-q" style="display:inline;margin:0">Press ▶ to start.</span>' : ''));
+    if (!T.lesson) return setCap(`Pick a topic and ${esc(teacherName())} will explain it on the big board.`);
+    const t = textFor(T.step) || (T.step < 0 ? `Let's learn ${T.topic ? T.topic.title : 'this topic'}.` : '…');
+    const hint = (s) => ` <span class="th-q" style="display:inline;margin:0">${s}</span>`;
+    let extra = '';
+    if (T.step < 0 && !T.playing && !isStudent()) extra = hint('Press ▶ to start.');
+    else if (atCheck() && !T.reveal) {
+      const ck = checkInfo();
+      if (isStudent()) extra = hint(T.pick != null ? `You picked ${LETTERS[T.pick]}. Your teacher will show the answer.` : ck.choices.length ? 'Tap your answer.' : 'Think it over.');
+      else extra = hint(ck.choices.length ? 'Tap your answer, or Show answer.' : 'Think it over, then Show answer.');
+    } else if (atEnd() && !T.playing) extra = hint(isStudent() ? "That's the lesson!" : "That's the lesson! Start over or pick a new topic.");
+    setCap(esc(t) + extra);
   }
 
   let toastTimer = null;
@@ -200,13 +315,26 @@
     ['#prevBtn', '#playBtn', '#nextBtn'].forEach((s) => { $(s).hidden = student; });
     $('#followNote').hidden = !student;
     $('#prevBtn').disabled = !has || (T.step <= -1 && !T.answer);
-    $('#nextBtn').disabled = !has || T.step >= lastStep();
+    $('#nextBtn').disabled = !has || atEnd();
     $('#playBtn').disabled = !has;
     $('#playBtn').textContent = T.playing ? '⏸' : '▶';
     $('#playBtn').setAttribute('aria-label', T.playing ? 'Pause' : 'Play');
-    $('#revealBtn').hidden = student || !has || T.answer || T.step !== nBeats() || !hasCheck() || T.reveal;
+    $('#revealBtn').hidden = student || !atCheck() || T.reveal;
+    paintChoices();
+    const end = atEnd() && !T.playing;
+    $('#endRow').hidden = !end;
+    $('#againBtn').hidden = student;
+    $('#newTopicBtn').hidden = Boolean(live);
+    $('#endNote').textContent = student ? "That's the lesson! Your teacher may start another." : "That's the lesson!";
     $('#askBtn').disabled = !T.topic;
-    $('#askBtn').textContent = student ? '✋ Ask' : '✋ Ask Athena';
+    $('#askBtn').textContent = '✋ Ask';
+    $('#askAthena').textContent = `Ask ${teacherName()}`;
+    const a = avInfo();
+    $('#avatarBtn').hidden = !AV;
+    $('#avatarBtn').innerHTML = `<span aria-hidden="true">${a.emoji}</span><span class="th-wide"> Teacher</span>`;
+    $('#avatarBtn').setAttribute('aria-label', `Teacher: ${a.name}. Change the teacher`);
+    $('.th-cap-owl').textContent = a.emoji;
+    const fo = $('#flatOwl'); if (fo) fo.textContent = a.emoji;
     $('#askTeacher').hidden = !student;
     $('#drawBtn').setAttribute('aria-pressed', String(drawMode));
     $('#clearBtn').hidden = !drawMode;
@@ -226,6 +354,20 @@
     $('#tTitle').textContent = T.topic ? T.topic.title : '3D theater';
     $('#tMeta').textContent = T.topic ? [T.topic.grade ? `Grade ${T.topic.grade}` : '', T.topic.strand].filter(Boolean).join(' · ') : 'Athena explains on a big stage';
     if (T.topic) document.title = `${T.topic.title} | Boardsy 3D theater`;
+  }
+
+  // The answer buttons under the caption, while the quick check waits.
+  let choiceKey = '';
+  function paintChoices() {
+    const row = $('#choiceRow');
+    const ck = atCheck() && !T.reveal ? checkInfo() : null;
+    const show = Boolean(ck && ck.choices.length);
+    row.hidden = !show;
+    if (!show) { choiceKey = ''; return; }
+    const key = JSON.stringify([ck.choices, T.pick]);
+    if (key === choiceKey) return;
+    choiceKey = key;
+    row.innerHTML = ck.choices.map((c, i) => `<button type="button" class="th-choice${T.pick === i ? ' is-picked' : ''}" data-pick="${i}" aria-pressed="${T.pick === i}"><b>${LETTERS[i]}</b><span>${esc(c)}</span></button>`).join('');
   }
 
   // ---- talking ------------------------------------------------------------------------
@@ -250,7 +392,7 @@
   function speakStep() {
     say(textFor(T.step), (seq) => {
       if (!T.playing || isStudent()) return;
-      // At the quick check she waits for "Show answer".
+      // At the quick check the teacher waits for an answer; at the end, the lesson stops.
       if (T.step >= lastStep() || T.step === nBeats()) {
         T.playing = false; paintControls(); capForStep(); share();
         return;
@@ -264,9 +406,36 @@
     T.step = Math.max(-1, Math.min(lastStep(), step));
     T.answer = null;
     T.reveal = false;
+    T.pick = null;
     drawBoard(); capForStep(); paintControls();
     if (T.playing) speakStep(); else hush();
     share();
+  }
+
+  // Next: at the quick check it shows the answer, so the lesson never sits stuck.
+  function next() {
+    if (!T.lesson) return;
+    if (T.answer) { T.answer = null; go(T.step); return; }
+    if (atCheck() && !T.reveal) { reveal(); return; }
+    if (!atEnd()) go(T.step + 1);
+  }
+
+  function pickChoice(i) {
+    const ck = checkInfo();
+    if (!ck || T.reveal || !atCheck() || !(i >= 0 && i < ck.choices.length)) return;
+    T.pick = i;
+    if (isStudent()) {
+      // In a live class the teacher shows the answer for everyone.
+      drawBoard(); capForStep(); paintControls();
+      return;
+    }
+    reveal();
+  }
+
+  function restart() {
+    if (!T.lesson) return;
+    T.playing = true;
+    go(-1);
   }
 
   function play() {
@@ -287,10 +456,11 @@
   }
 
   function reveal() {
-    if (!hasCheck()) return;
+    if (!hasCheck() || T.answer) return;
+    if (T.step !== nBeats()) T.step = nBeats();
     T.reveal = true; T.playing = false;
     drawBoard(); capForStep(); paintControls();
-    say(T.lesson.check.reveal);
+    say(revealText(), () => { capForStep(); paintControls(); });
     share();
   }
 
@@ -464,24 +634,48 @@
     box(BOARD_W * 0.7, 0.14, 0.4, 0x6b3f1d, 0, 4.6 - BOARD_H / 2 - 0.3, -6.5, anchor);           // pen tray
     anchor.add(boardMesh);
 
-    const owl = makeOwl(THREE, mat);
-    owl.scale.setScalar(3.2);
-    const OWL_HOME = new THREE.Vector3(-6.0, 2.6, -3.2);   // standing on the stage (its top is at 1.2)
-    owl.position.copy(OWL_HOME);
-    anchor.add(owl);
+    // The teacher stands on the stage (its top is at 1.2), left of the board.
+    const TEACHER_HOME = new THREE.Vector3(-5.8, 1.2, -3.8);
+    let teacher = null;
+    function makeTeacher(id) {
+      if (AV) return AV.build(THREE, mat, id, makeOwl);
+      const o = makeOwl(THREE, mat); const g = new THREE.Group(); o.position.y = 1.4 / 3.2; g.add(o);
+      return { group: g, scale: 3.2, update() {} };
+    }
+    function setAvatar(id) {
+      let next;
+      try { next = makeTeacher(id); } catch (e) { console.error('[theater] teacher', e); return; }
+      if (teacher) anchor.remove(teacher.group);
+      teacher = next;
+      teacher.group.scale.setScalar(teacher.scale || 1);
+      teacher.group.position.copy(TEACHER_HOME);
+      anchor.add(teacher.group);
+    }
+    setAvatar(curAv().avatar);
 
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 1.3, 28), mat(0xe2e8f0));
     pedestal.position.set(6.0, 1.85, -3.2); anchor.add(pedestal);
     const propHolder = new THREE.Group(); propHolder.position.set(6.0, 3.5, -3.2); anchor.add(propHolder);
     let prop = null;
 
-    function setProp(topic) {
+    let propKey = '';
+    function showProp(build, key) {
       // The model is a nice extra: if one can't be built, the lesson goes on without it.
       try {
         if (prop) { propHolder.remove(prop.group); prop = null; }
-        prop = buildProp(THREE, mat, topic);
+        prop = build();
+        prop.base = prop.group.scale.x; prop.grow = 0;
+        prop.group.scale.setScalar(prop.base * 0.3);
         propHolder.add(prop.group);
-      } catch (e) { prop = null; console.warn('[theater] model', e); }
+        propKey = key;
+      } catch (e) { prop = null; propKey = ''; console.warn('[theater] model', e); }
+    }
+    function setProp(topic) { showProp(() => buildProp(THREE, mat, topic), `topic:${topic ? topic.id || topic.title : ''}`); }
+    // Each step can bring its own model: a step that writes a function (like
+    // f(x) = 2x + 3) gets that exact graph; otherwise the topic's model stays.
+    function stepModel(m) {
+      if (m) { if (propKey !== `fn:${m.label}`) showProp(() => buildGraphProp(THREE, mat, m), `fn:${m.label}`); }
+      else if (!/^topic:/.test(propKey)) setProp(T.topic);
     }
     setProp(null);
 
@@ -651,19 +845,20 @@
       target.copy(cam.pos).addScaledVector(dir, len);
       camera.lookAt(target);
 
-      // Athena: a little bob always; while she talks she flaps, sways and turns
-      // between the class and the board.
-      owl.position.y = OWL_HOME.y + Math.sin(t * 2) * 0.05 + (talking ? Math.abs(Math.sin(t * 9)) * 0.08 : 0);
-      const flap = talking ? Math.sin(t * 12) * 0.5 : Math.sin(t * 1.5) * 0.06;
-      const wl = owl.getObjectByName('wingL'); const wr = owl.getObjectByName('wingR');
-      if (wl) wl.rotation.z = 0.2 + flap; if (wr) wr.rotation.z = -0.2 - flap;
-      const turn = talking ? (Math.sin(t * 0.7) > 0.35 ? 0.85 : 0.25) : 0.3;
-      owl.rotation.y += (turn - owl.rotation.y) * Math.min(1, dt * 3);
-      owl.rotation.z = talking ? Math.sin(t * 3) * 0.06 : 0;
-      const beak = owl.getObjectByName('beak');
-      if (beak) beak.scale.y = talking ? 1 + Math.abs(Math.sin(t * 16)) * 0.6 : 1;
+      // The teacher: lips move with the voice, and they turn to point at the board with the stick.
+      if (teacher) {
+        const mouth = talking ? (Owl.mouth ? Owl.mouth(t) : Math.abs(Math.sin(t * 16))) : 0;
+        teacher.update(t, dt, talking, mouth);
+      }
 
-      if (prop) { prop.group.rotation.y += dt * 0.45; if (prop.update) prop.update(t, dt); }
+      if (prop) {
+        // Grows in when it changes. Graphs sway gently and keep facing the class, so a
+        // line never looks backwards; other models turn slowly.
+        if (prop.grow < 1) { prop.grow = Math.min(1, prop.grow + dt * 2.2); const e = 1 - Math.pow(1 - prop.grow, 3); prop.group.scale.setScalar(prop.base * (0.3 + 0.7 * e)); }
+        if (prop.sway) prop.group.rotation.y = -0.3 + Math.sin(t * 0.3) * 0.28;
+        else prop.group.rotation.y += dt * 0.15;
+        if (prop.update) prop.update(t, dt);
+      }
       kids.children.forEach((kd) => { kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03; });
       for (let i = floaters.length - 1; i >= 0; i -= 1) {
         const f = floaters[i]; const age = (performance.now() - f.t0) / 1000;
@@ -675,7 +870,7 @@
     draw();   // one frame now, so a device that can't draw falls back straight away
     requestAnimationFrame(frame);
 
-    return { setProp, setView, applyRoom, paintKids, floatEmoji, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; } };
+    return { setProp, stepModel, setView, applyRoom, paintKids, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; } };
   }
 
   // Athena in 3D: the same owl as the 3D school, with a beak that moves.
@@ -882,7 +1077,128 @@
       const sunBall = add(new THREE.SphereGeometry(0.15, 16, 12), 0xfacc15, 0.8, 0.8, 0, { emissive: 0xf59e0b, emissiveIntensity: 0.6 });
       update = (t) => { sunBall.position.y = 0.8 + Math.sin(t) * 0.1; };
     }
-    return { group: g, update, kind };
+    return { group: g, update, kind, sway: kind === 'line' || kind === 'parabola' };
+  }
+
+  // ---- the function a step is about -------------------------------------------------------
+  // Reads things like "f(x) = 2x + 3", "y = −x² + 4" or "g(x) = 3(x − 1)" in a step's
+  // text, with a tiny parser (no eval), so the 3D graph can show that exact function.
+  function parseFn(src) {
+    const s = String(src).replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/²/g, '^2').replace(/³/g, '^3').replace(/\s+/g, '').toLowerCase();
+    let i = 0;
+    const fail = () => { throw new Error('not a function'); };
+    function primary() {
+      const c = s[i];
+      if (c === 'x') { i += 1; return (x) => x; }
+      if (c === '(') { i += 1; const e = expr(); if (s[i] !== ')') fail(); i += 1; return e; }
+      const m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+      if (!m) fail();
+      i += m[0].length; const v = Number(m[0]); return () => v;
+    }
+    function power() {
+      const b = primary();
+      if (s[i] !== '^') return b;
+      i += 1; const e = unary(); return (x) => Math.pow(b(x), e(x));
+    }
+    function unary() {
+      if (s[i] === '-') { i += 1; const u = unary(); return (x) => -u(x); }
+      if (s[i] === '+') { i += 1; return unary(); }
+      return power();
+    }
+    function term() {
+      let a = unary();
+      for (;;) {
+        const c = s[i];
+        if (c === '*' || c === '/') { i += 1; const b = unary(); const p = a; a = c === '*' ? (x) => p(x) * b(x) : (x) => p(x) / b(x); }
+        else if (c === 'x' || c === '(') { const b = power(); const p = a; a = (x) => p(x) * b(x); }   // 2x, 3(x+1)
+        else return a;
+      }
+    }
+    function expr() {
+      let a = term();
+      while (s[i] === '+' || s[i] === '-') { const c = s[i]; i += 1; const b = term(); const p = a; a = c === '+' ? (x) => p(x) + b(x) : (x) => p(x) - b(x); }
+      return a;
+    }
+    const f = expr();
+    if (i !== s.length) fail();
+    return f;
+  }
+  function mathOf(text) {
+    const m = /(\by|\b[fgh]\s*\(\s*x\s*\))\s*=\s*([0-9x+\-−–*×·/÷^²³().\s]+)/i.exec(String(text || ''));
+    if (!m) return null;
+    const rhs = m[2].replace(/[\s.+\-−–*×·/÷^(]+$/, '').trim();
+    if (!/x/i.test(rhs) || rhs.length > 40) return null;
+    let fn;
+    try { fn = parseFn(rhs); } catch (_) { return null; }
+    let finite = 0;
+    for (let x = -5; x <= 5; x += 1) if (Number.isFinite(fn(x))) finite += 1;
+    if (finite < 8) return null;
+    return { fn, label: `${m[1].replace(/\s+/g, '')} = ${rhs.replace(/\s+/g, ' ')}` };
+  }
+  // The function for where the lesson is now: this step's, or the latest one before it.
+  function mathNow() {
+    const L = T.lesson;
+    if (!L) return null;
+    if (T.answer) { const a = mathOf(T.answer.a); if (a) return a; }
+    const ck = checkInfo();
+    const texts = (st) => (st < 0 ? [L.hook] : st < nBeats() ? [L.beats[st] && L.beats[st].board, L.beats[st] && L.beats[st].say] : [ck && ck.q]);
+    for (let st = Math.min(T.step, nBeats()); st >= -1; st -= 1) {
+      for (const tx of texts(st)) { const m = mathOf(tx); if (m) return m; }
+    }
+    return null;
+  }
+
+  // A graph of one function: axes, a grid, the curve, where it crosses the y-axis,
+  // a dot that runs along it, and the function written above.
+  function buildGraphProp(THREE, mat, m) {
+    const root = new THREE.Group();
+    const g = new THREE.Group(); g.position.y = 0.25; root.add(g);   // lifted clear of the pedestal
+    const add = (geo, color, x, y, z) => { const o = new THREE.Mesh(geo, mat(color)); o.position.set(x || 0, y || 0, z || 0); g.add(o); return o; };
+    const HALF = 1.1; const XMAX = 5;
+    const sx = HALF / XMAX;
+    let big = 0;
+    for (let x = -3; x <= 3; x += 0.5) { const v = Math.abs(m.fn(x)); if (Number.isFinite(v)) big = Math.max(big, v); }
+    const nice = [5, 10, 20, 25, 50, 100];
+    const YMAX = nice.find((n) => n >= big * 0.9) || 100;
+    const sy = HALF / YMAX;
+    const step = YMAX / 5;
+    add(new THREE.BoxGeometry(HALF * 2.2, 0.03, 0.03), 0x0f1e35);
+    add(new THREE.BoxGeometry(0.03, HALF * 2.2, 0.03), 0x0f1e35);
+    for (let k = -XMAX; k <= XMAX; k += 1) if (k) add(new THREE.BoxGeometry(0.01, HALF * 2, 0.01), 0xcbd5e1, k * sx, 0, -0.02);
+    for (let k = -5; k <= 5; k += 1) if (k) add(new THREE.BoxGeometry(HALF * 2, 0.01, 0.01), 0xcbd5e1, 0, k * step * sy, -0.02);
+    add(new THREE.PlaneGeometry(HALF * 2.1, HALF * 2.1), 0xffffff, 0, 0, -0.04);
+    // The curve, in pieces where it leaves the grid.
+    const inWin = (y) => Number.isFinite(y) && Math.abs(y) <= YMAX * 1.02;
+    let run = [];
+    const flush = () => {
+      if (run.length > 1) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(run), Math.max(8, run.length * 2), 0.04, 8, false), mat(0x2563eb)));
+      run = [];
+    };
+    for (let x = -XMAX; x <= XMAX + 1e-9; x += 0.1) {
+      const y = m.fn(x);
+      if (inWin(y)) run.push(new THREE.Vector3(x * sx, y * sy, 0.04)); else flush();
+    }
+    flush();
+    const y0 = m.fn(0);
+    if (inWin(y0)) add(new THREE.SphereGeometry(0.075, 16, 12), 0x16a34a, 0, y0 * sy, 0.06);
+    const dot = add(new THREE.SphereGeometry(0.09, 16, 12), 0xf59e0b, 0, 0, 0.07);
+    // The function, written above the graph.
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const cx = c.getContext('2d');
+    if (cx) {
+      cx.fillStyle = '#ffffff'; if (cx.fillRect) cx.fillRect(0, 0, 512, 128);
+      cx.fillStyle = '#1d4ed8'; cx.font = '800 64px Inter, system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText(m.label.replace(/\^2/g, '²').replace(/\^3/g, '³').replace(/\*/g, '·'), 256, 66);
+    }
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+    label.position.set(0, HALF + 0.38, 0); g.add(label);
+    const update = (t) => {
+      const x = Math.sin(t * 0.5) * XMAX * 0.9;
+      const y = m.fn(x);
+      dot.visible = inWin(y);
+      if (dot.visible) dot.position.set(x * sx, y * sy, 0.07);
+    };
+    return { group: root, update, kind: 'graph', sway: true };
   }
 
   // ---- drawing on the board ------------------------------------------------------------
@@ -916,7 +1232,7 @@
   // ---- live classes -------------------------------------------------------------------
   const wsUrl = (q) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/theater?${new URLSearchParams(q).toString()}`;
   function send(obj) { try { if (live && live.ws && live.ws.readyState === 1) live.ws.send(JSON.stringify(obj)); } catch (_) {} }
-  function share() { if (isHost()) send({ type: 'state', beat: T.step, playing: T.playing, reveal: T.reveal, room }); }
+  function share() { if (isHost()) send({ type: 'state', beat: T.step, playing: T.playing, reveal: T.reveal, room, avatar: mine.avatar, accent: mine.accent }); }
   function paintLive() {
     paintControls();
     if (scene3d) scene3d.paintKids();
@@ -1032,7 +1348,9 @@
       else if (m.type === 'react') { if (scene3d) scene3d.floatEmoji(m.emoji, m.seat); }
       else if (m.type === 'hand:sent') toast('Sent to your teacher.');
       else if (m.type === 'ended' || m.type === 'kicked') {
-        live = null; T.playing = false; hush(); paintLive();
+        live = null; T.playing = false; hush();
+        if (classAv) { classAv = null; applyAvatar(); }
+        paintLive();
         setCap(m.type === 'kicked' ? 'Your teacher removed you from the class.' : 'Your teacher ended the class. You can keep exploring this topic on your own.');
       }
     };
@@ -1060,10 +1378,16 @@
     const moved = beat !== T.step || Boolean(st.reveal) !== T.reveal;
     const started = Boolean(st.playing) && !T.playing;
     if (st.room && st.room !== room) { room = st.room; if (scene3d) scene3d.applyRoom(); }
+    // Everyone sees and hears the teacher's own pick of stage teacher and accent.
+    if (st.avatar && AV) {
+      const want = { avatar: AV.get(st.avatar).id, accent: /^[a-z]{2,5}$/.test(String(st.accent || '')) ? st.accent : '' };
+      if (!classAv || classAv.avatar !== want.avatar || classAv.accent !== want.accent) { classAv = want; applyAvatar(); }
+    }
+    if (beat !== T.step) T.pick = null;
     T.step = beat; T.reveal = Boolean(st.reveal); T.playing = Boolean(st.playing);
     if (moved || first) { T.answer = null; drawBoard(); capForStep(); }
     paintControls();
-    if (T.reveal && moved) say(T.lesson.check.reveal);
+    if (T.reveal && moved) say(revealText());
     else if (T.playing && (moved || started)) say(textFor(T.step));
     else if (!T.playing && moved) hush();
   }
@@ -1101,10 +1425,57 @@
     loadTopic(id);
   }
 
+  // ---- picking the teacher on the stage ------------------------------------------------
+  function saveAvatar() { try { localStorage.setItem(AV_KEY, JSON.stringify(mine)); } catch (_) {} }
+  function applyAvatar() {
+    applyVoice();
+    if (scene3d && scene3d.setAvatar) scene3d.setAvatar(curAv().avatar);
+    drawBoard(); capForStep(); paintControls();
+    if (isHost()) share();
+  }
+  function hello() {
+    const a = avInfo();
+    say(a.hello ? `${a.hello} Let's learn something awesome together!` : "Let's learn something awesome together!");
+  }
+  function paintAvatars() {
+    if (!AV) return;
+    const locked = isStudent();
+    const cur = curAv();
+    $('#avatarList').innerHTML = AV.LIST.map((a) => `<button type="button" class="th-av${a.id === cur.avatar ? ' is-on' : ''}" data-avatar="${esc(a.id)}" aria-pressed="${a.id === cur.avatar}"${locked ? ' disabled' : ''}>
+      <span class="th-av-face" aria-hidden="true">${a.emoji}</span><b>${esc(a.name)}</b><small>${esc(a.blurb)}</small></button>`).join('');
+    const own = AV.get(cur.avatar);
+    const have = (lang) => !Owl.hasLang || !Owl.voiceInfo || !Owl.voiceInfo() || Owl.hasLang(lang);
+    const ownAccent = AV.ACCENTS.find((x) => x.id === own.accent) || AV.ACCENTS[0];
+    $('#accentSel').innerHTML = [`<option value="">${esc(own.name.split(' ')[0] === 'Athena' ? 'Athena' : own.name)}'s own (${esc(ownAccent.name)})</option>`]
+      .concat(AV.ACCENTS.map((x) => `<option value="${x.id}"${x.id === cur.accent ? ' selected' : ''}>${esc(x.name)}${have(x.lang) ? '' : ' (not on this device)'}</option>`)).join('');
+    $('#accentSel').disabled = locked;
+    const role = profile.role;
+    $('#avatarNote').textContent = locked ? `Your teacher picked ${own.name} for this class.`
+      : role === 'teacher' ? 'This is your default teacher. In your live classes, every student sees and hears this teacher.'
+      : 'Pick who teaches on the stage, and how they sound. We keep it on this device.';
+    const v = Owl.voiceInfo ? Owl.voiceInfo() : null;
+    $('#voiceNote').textContent = Owl.isMuted() ? 'Sound is off. Turn it on with 🔊 to hear the voice.'
+      : v ? `Voice on this device: ${v.name}.` : "This browser has no voices, so the teacher's words show as captions.";
+  }
+  function openAvatars() { paintAvatars(); openSheet('#avatarSheet'); }
+  function chooseAvatar(id, speak) {
+    if (!AV || isStudent()) return;
+    mine.avatar = AV.get(id).id;
+    saveAvatar(); applyAvatar(); paintAvatars();
+    if (speak) hello();
+  }
+
   // ---- wiring ---------------------------------------------------------------------------
   function wire() {
     $('#playBtn').addEventListener('click', () => (T.playing ? pause() : play()));
-    $('#nextBtn').addEventListener('click', () => go(T.step + 1));
+    $('#nextBtn').addEventListener('click', next);
+    $('#choiceRow').addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) pickChoice(Number(b.dataset.pick)); });
+    $('#againBtn').addEventListener('click', restart);
+    $('#newTopicBtn').addEventListener('click', openTopics);
+    $('#avatarBtn').addEventListener('click', openAvatars);
+    $('#avatarList').addEventListener('click', (e) => { const b = e.target.closest('[data-avatar]'); if (b) chooseAvatar(b.dataset.avatar, true); });
+    $('#accentSel').addEventListener('change', () => { mine.accent = $('#accentSel').value; saveAvatar(); applyAvatar(); hello(); });
+    $('#hearBtn').addEventListener('click', hello);
     $('#prevBtn').addEventListener('click', () => { if (T.answer) { T.answer = null; go(T.step); } else go(T.step - 1); });
     $('#revealBtn').addEventListener('click', reveal);
     $('#muteBtn').addEventListener('click', () => { Owl.setMuted(!Owl.isMuted()); paintControls(); });
@@ -1169,7 +1540,7 @@
       if (e.target.closest && e.target.closest('input, textarea, select, dialog')) return;
       if (isStudent()) return;
       if (e.key === ' ') { e.preventDefault(); if (T.playing) pause(); else play(); }
-      else if (e.key === 'ArrowRight' && T.lesson && T.step < lastStep()) go(T.step + 1);
+      else if (e.key === 'ArrowRight' && T.lesson) next();
       else if (e.key === 'ArrowLeft' && T.lesson && T.step > -1) go(T.step - 1);
     });
     // Leave the way you came, or to the start page.
@@ -1224,5 +1595,5 @@
   }
 
   // For tests.
-  window.__theater = { T, go, play, pause, reveal, askAthena, loadTopic, pickProp, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, follow };
+  window.__theater = { T, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, pickProp, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, follow };
 })();
