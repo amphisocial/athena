@@ -206,6 +206,16 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   const checked = await practice.make([topicA], practice.cleanRequest({ kind: 'questions', topicIds: [topicA.id], fresh: true }), { callAI: fakeAI });
   checkWrong = -1;
   ok('a second pass re-solves every question and drops any it disagrees with', checked.items.length === 3 && /Q medium key 2/.test(checked.items[0].q + checked.items.map((x) => x.q).join()));
+  let tries = 0;
+  const levelAI = async (p) => {
+    if (/answer key/.test(p)) return fakeAI(p);
+    tries += 1;
+    const lv = tries === 1 ? ['easy', 'easy', 'hard', 'easy'] : ['hard', 'hard', 'hard', 'easy'];
+    return JSON.stringify({ title: 'Hard', items: lv.map((l, i) => qItem(l, i)) });
+  };
+  const hardSet = await practice.make([topicA], practice.cleanRequest({ kind: 'word', level: 'hard', topicIds: [topicA.id], fresh: true }), { callAI: levelAI });
+  ok('a hard set keeps only hard problems, asking again when too few come back hard', tries === 2 && hardSet.items.length === 3 && hardSet.items.every((x) => x.level === 'hard'));
+  ok('the prompt insists on the level asked for and on the topic itself', /Every item must be HARD/.test(practice.buildPrompt([topicA], practice.cleanRequest({ kind: 'word', level: 'hard', topicIds: [topicA.id] }))) && /topic as it is named/.test(practice.buildPrompt([topicA], practice.cleanRequest({ kind: 'questions', topicIds: [topicA.id] }))));
   ok('the right choice can be named by its text', practice.answerIndex('$1.25 per bottle', ['$1.50 per bottle', '$1.25 per bottle']) === 1 && practice.answerIndex('B', ['x', 'y']) === 1 && practice.answerIndex('9 cups', ['1', '2']) === -1);
   let noCheck = '';
   try { await practice.make([topicB], practice.cleanRequest({ kind: 'questions', topicIds: [topicB.id], fresh: true }), { callAI: async (p) => (/answer key/.test(p) ? 'no idea' : fakeAI(p)) }); } catch (e) { noCheck = String(e.status); }
