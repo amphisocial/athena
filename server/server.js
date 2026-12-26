@@ -2984,6 +2984,69 @@ app.post('/api/tutor/ask', async (req, res) => {
   }
 });
 
+// ---- Practice made on the fly (/practice) ---------------------------------
+// Flashcards, easy/medium/hard questions, word problems and timed tests for
+// the topics someone picks on /start. Public like the tutor, and inside the
+// same per-IP limit and site-wide AI budget. Saving to a library needs an
+// account; a saved set gets the library's PDF, slides and share-link tools.
+const practice = require('./practice');
+const PRACTICE_PER_HOUR = Number(process.env.PRACTICE_PER_HOUR || 30);
+
+app.post('/api/practice/make', async (req, res) => {
+  try {
+    const r = practice.cleanRequest(req.body);
+    if (!r.topicIds.length) return res.status(400).json({ error: 'Pick a topic first.' });
+    const found = await Promise.all(r.topicIds.map((tid) => curriculum.getTopicContent(db, tid)));
+    const topics = found.filter(Boolean);
+    if (!topics.length) return res.status(404).json({ error: 'Topic not found.' });
+    const key = `${topics.map((t) => t.id).sort().join(',')}|${r.kind}|${r.level}|${r.count}`;
+    if ((r.fresh || !practice._cache.has(key)) && !tutorAllowed(req, PRACTICE_PER_HOUR)) {
+      return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
+    }
+    if (!hasAIKey()) return res.status(503).json({ error: "Athena can't make practice right now." });
+    const out = await practice.make(topics, r, { callAI: tutorAI() });
+    res.json(out);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    console.error('practice make failed:', e.message);
+    res.status(500).json({ error: "Athena couldn't make that just now. Try again." });
+  }
+});
+
+app.post('/api/practice/save', requireUser, async (req, res) => {
+  try {
+    const usage = canCreateSet(req.user);
+    if (!usage.ok) return res.status(429).json({ error: `Daily limit reached for your ${publicUser(req.user).planLabel} plan. Try again tomorrow.`, usage });
+    const kind = practice.KINDS.includes(req.body.kind) ? req.body.kind : 'questions';
+    const items = Array.isArray(req.body.items) ? req.body.items.slice(0, 60) : [];
+    const topic = req.body.topicId ? await curriculum.getTopicContent(db, req.body.topicId) : null;
+    const title = String(req.body.title || (topic && topic.title) || 'Practice').trim().slice(0, 90);
+    // Flashcards can also be saved as a slide deck for the board.
+    const asSlides = kind === 'flashcards' && req.body.as === 'slides';
+    const format = asSlides ? 'slides' : kind === 'flashcards' ? 'flashcard' : 'quiz';
+    const raw = asSlides ? practice.toSlides(title, items, topic && topic.title) : practice.toCards(kind, items);
+    const cards = raw.map((c, i) => cleanCard(c, i, format)).filter((c) => c.front);
+    if (!cards.length) return res.status(400).json({ error: 'Nothing to save yet.' });
+    const set = saveGeneratedSet(req.user, {
+      title: asSlides ? `${title} (slides)`.slice(0, 90) : title,
+      cards,
+      category: 'Grade-level study',
+      subject: topic ? topic.subject : String(req.body.subject || ''),
+      grade: topic ? String(topic.grade) : String(req.body.grade || ''),
+      topic: topic ? topic.title : '',
+      topicId: topic ? topic.id : '',
+      format,
+      sourceType: 'practice'
+    });
+    res.json({ setId: set.id, url: `/app?set=${set.id}` });
+  } catch (e) {
+    console.error('practice save failed:', e.message);
+    res.status(500).json({ error: 'Could not save that. Try again.' });
+  }
+});
+
+app.get('/start', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'start.html')));
+app.get('/practice', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'practice.html')));
 app.get('/learn', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'learn.html')));
 app.get('/teach', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'teach.html')));
 

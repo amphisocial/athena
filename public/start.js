@@ -1,0 +1,254 @@
+/* start.js — Boardsy's simple first visit.
+ *
+ * Three questions, one per screen: who are you (student, parent, teacher),
+ * which grade (one for a student, one or more for parents and teachers), and
+ * which subject. Then a home screen with that grade's topics from the
+ * curriculum, where tapping a topic offers a few big buttons for that role:
+ * learn it with the owl, flashcards, practice at easy / medium / hard, word
+ * problems, and tests made from several topics.
+ *
+ * The answers live in this browser (localStorage 'boardsy.start.v1'), so it
+ * works signed out. index.html sends first-time visitors here.
+ */
+(function () {
+  'use strict';
+
+  const KEY = 'boardsy.start.v1';
+  const LEARN_KEY = 'athena.learn.v1';
+  const GRADES = [5, 6, 7, 8, 9, 10, 11, 12];
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { return null; } };
+  const store = (p) => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (_) {} };
+
+  let P = load();                       // saved profile, or null
+  let draft = { role: null, grades: [], subject: 'math' };
+  let topicsCache = {};                 // `${grade}|${subject}` -> strands
+  let sheetTopic = null;
+  let level = 'medium';
+  let multi = { kind: 'test', picked: new Set() };
+
+  const ROLE_LABEL = { student: 'Student', parent: 'Parent', teacher: 'Teacher' };
+
+  // ---- screens ----------------------------------------------------------------
+  const VIEWS = ['roleView', 'gradeView', 'subjectView', 'homeView', 'multiView'];
+  function show(id) {
+    VIEWS.forEach((v) => { $('#' + v).hidden = v !== id; });
+    window.scrollTo(0, 0);
+    if (window.AthenaAvatar) window.AthenaAvatar.mountAll();
+  }
+
+  function askRole() { show('roleView'); }
+
+  function askGrade() {
+    const many = draft.role !== 'student';
+    $('#gradeQ').textContent = draft.role === 'student' ? 'What grade are you in?'
+      : draft.role === 'parent' ? 'Which grade is your child in?' : 'Which grades do you teach?';
+    $('#gradeHint').hidden = !many;
+    $('#gradeHint').textContent = draft.role === 'parent' ? 'Pick one, or more if you have more than one child.' : 'Pick one or more.';
+    $('#gradeNext').hidden = !many;
+    paintGrades();
+    show('gradeView');
+  }
+
+  function paintGrades() {
+    const many = draft.role !== 'student';
+    $('#gradePick').innerHTML = GRADES.map((g) =>
+      `<button type="button" data-grade="${g}" class="${draft.grades.includes(g) ? 'on' : ''}" aria-pressed="${draft.grades.includes(g)}">${g}<small>${g >= 9 ? 'High school' : 'Grade'}</small></button>`).join('');
+    $$('#gradePick button').forEach((b) => b.addEventListener('click', () => {
+      const g = Number(b.dataset.grade);
+      if (!many) { draft.grades = [g]; askSubject(); return; }
+      draft.grades = draft.grades.includes(g) ? draft.grades.filter((x) => x !== g) : draft.grades.concat(g).sort((a, b2) => a - b2);
+      paintGrades();
+    }));
+    $('#gradeNext').disabled = !draft.grades.length;
+  }
+
+  function askSubject() { show('subjectView'); }
+
+  function finishSetup(subject) {
+    P = { role: draft.role, grades: draft.grades.slice(), grade: draft.grades[0], subject, at: Date.now() };
+    store(P);
+    syncLearn();
+    home();
+  }
+
+  // The owl lesson page (/learn) keeps its own grade and subject: keep them in step.
+  function syncLearn() {
+    try {
+      const L = JSON.parse(localStorage.getItem(LEARN_KEY) || '{}');
+      L.grade = P.grade; L.subject = P.subject;
+      localStorage.setItem(LEARN_KEY, JSON.stringify(L));
+    } catch (_) {}
+  }
+
+  // ---- home ------------------------------------------------------------------
+  function home() {
+    show('homeView');
+    $('#whoRole').textContent = ROLE_LABEL[P.role] || 'Me';
+    const tabs = $('#gradeTabs');
+    tabs.innerHTML = P.grades.map((g) => `<button role="tab" type="button" data-grade="${g}" aria-selected="${g === P.grade}">Grade ${g}</button>`).join('');
+    $$('#gradeTabs button').forEach((b) => b.addEventListener('click', () => { P.grade = Number(b.dataset.grade); store(P); syncLearn(); home(); }));
+    $$('#homeView .lx-seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.subject === P.subject)));
+    paintQuick();
+    paintTopics();
+  }
+
+  function paintQuick() {
+    const q = $('#quickRow');
+    const subj = P.subject === 'science' ? 'science' : 'math';
+    if (P.role === 'student') {
+      q.innerHTML = `
+        <a class="is-main" href="/learn"><b>Learn today's idea with Athena</b><small>The owl explains one ${subj} topic at a time</small></a>
+        <button type="button" data-multi="test"><b>Timed test</b><small>Pick topics you've covered</small></button>
+        <button type="button" data-multi="questions"><b>Quiz me</b><small>Mixed questions, no clock</small></button>`;
+    } else if (P.role === 'parent') {
+      q.innerHTML = `
+        <button type="button" class="is-main" data-multi="questions"><b>Practice from this year's topics</b><small>Pick topics, get easy, medium and hard questions</small></button>
+        <button type="button" data-multi="word"><b>Word problems</b><small>Real-life problems with steps</small></button>
+        <button type="button" data-multi="test"><b>Printable test</b><small>Print it or save as PDF</small></button>`;
+    } else {
+      q.innerHTML = `
+        <button type="button" class="is-main" data-multi="test"><b>Make a test from several topics</b><small>Print, save as PDF, or save to your library to share</small></button>
+        <a href="/library"><b>My library</b><small>Saved sets, slides, links</small></a>
+        <a href="/teach"><b>Teach a lesson</b><small>The owl on your board</small></a>`;
+    }
+    $$('#quickRow [data-multi]').forEach((b) => b.addEventListener('click', () => openMulti(b.dataset.multi)));
+  }
+
+  async function getStrands(grade, subject) {
+    const k = `${grade}|${subject}`;
+    if (topicsCache[k]) return topicsCache[k];
+    const r = await fetch(`/api/learning/topics?grade=${grade}&subject=${subject}`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('topics');
+    const d = await r.json();
+    topicsCache[k] = d.strands || [];
+    return topicsCache[k];
+  }
+
+  async function paintTopics() {
+    const box = $('#topicList');
+    box.innerHTML = '<p class="lx-sub">Loading topics…</p>';
+    let strands;
+    try { strands = await getStrands(P.grade, P.subject); } catch (_) {
+      box.innerHTML = '<p class="lx-sub">Topics didn\'t load. Check your connection and try again.</p>';
+      return;
+    }
+    if (!strands.length) { box.innerHTML = `<p class="lx-sub">No ${esc(P.subject)} topics for grade ${P.grade} yet.</p>`; return; }
+    box.innerHTML = strands.map((s) => `<div class="lx-strand"><h3>${esc(s.strand)} <span>${s.topics.length}</span></h3>${
+      s.topics.map((t) => `<button type="button" class="st-topic" data-id="${esc(t.id)}">${esc(t.title)}</button>`).join('')}</div>`).join('');
+    const byId = {};
+    strands.forEach((s) => s.topics.forEach((t) => { byId[t.id] = Object.assign({ strand: s.strand }, t); }));
+    $$('#topicList .st-topic').forEach((b) => b.addEventListener('click', () => openSheet(byId[b.dataset.id])));
+  }
+
+  // ---- topic sheet: a few big buttons per role -----------------------------------
+  const practiceUrl = (kind, ids, extra) => `/practice?${new URLSearchParams(Object.assign({ kind, t: [].concat(ids).join(',') }, extra || {})).toString()}`;
+
+  function openSheet(t) {
+    if (!t) return;
+    sheetTopic = t;
+    $('#sheetStrand').textContent = `Grade ${P.grade} · ${t.strand}`;
+    $('#sheetTitle').textContent = t.title;
+    paintSheet();
+    const d = $('#topicSheet');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+
+  function paintSheet() {
+    const t = sheetTopic;
+    const lv = { level };
+    const row = (href, ico, title, sub, main) => `<a href="${esc(href)}"${main ? ' class="is-main"' : ''}><span class="st-ico" aria-hidden="true">${ico}</span><span>${esc(title)}<small>${esc(sub)}</small></span></a>`;
+    const learn = row(`/learn?t=${encodeURIComponent(t.id)}`, '🦉', P.role === 'parent' ? 'Have Athena explain it' : 'Learn it with Athena', 'A short lesson with a picture you can play with', P.role === 'student');
+    const cards = row(practiceUrl('flashcards', t.id), '🃏', 'Flashcards', P.role === 'teacher' ? 'Flip, print, or turn into slides' : 'Flip through the key ideas');
+    const quiz = row(practiceUrl('questions', t.id, lv), '✅', P.role === 'student' ? 'Quiz me' : 'Practice questions', `${cap(level)} questions with answers explained`, P.role === 'parent');
+    const word = row(practiceUrl('word', t.id, lv), '📝', 'Word problems', `${cap(level)} real-life problems with steps`);
+    const test = row(practiceUrl('test', t.id, { level: 'mixed', n: '12' }), '🖨️', P.role === 'teacher' ? 'Test or handout' : 'Printable test', 'Easy to hard, print it or save as PDF', P.role === 'teacher');
+    const parts = P.role === 'student' ? [learn, cards, quiz, word]
+      : P.role === 'parent' ? [quiz, cards, word, learn, test]
+        : [test, cards, quiz, word, learn];
+    $('#sheetActions').innerHTML = parts.join('');
+    $('#levelRow').hidden = false;
+  }
+
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  // ---- several topics -> one test or quiz -------------------------------------------
+  async function openMulti(kind) {
+    multi = { kind, picked: new Set() };
+    const title = { test: P.role === 'student' ? 'Timed test' : 'Test', questions: P.role === 'student' ? 'Quiz me' : 'Practice', word: 'Word problems' }[kind];
+    $('#multiTitle').textContent = title;
+    $('#multiQ').textContent = P.role === 'student' ? 'Which topics have you covered?' : 'Which topics should it cover?';
+    $('#multiTimeWrap').hidden = !(kind === 'test' && P.role === 'student');
+    $('#multiCount').innerHTML = (kind === 'word' ? [3, 5, 8] : kind === 'test' ? [10, 15, 20, 25] : [5, 8, 12, 15])
+      .map((n, i) => `<option${i === 1 ? ' selected' : ''}>${n}</option>`).join('');
+    $('#multiGo').textContent = kind === 'test' ? (P.role === 'student' ? 'Start the test' : 'Make the test') : 'Start';
+    show('multiView');
+    const box = $('#multiList');
+    box.innerHTML = '<p class="lx-sub">Loading topics…</p>';
+    let strands;
+    try { strands = await getStrands(P.grade, P.subject); } catch (_) { box.innerHTML = '<p class="lx-sub">Topics didn\'t load.</p>'; return; }
+    box.innerHTML = strands.map((s, i) => `<div class="lx-strand"><h3>${esc(s.strand)} <button type="button" class="st-strand-all" data-strand="${i}">All</button></h3>${
+      s.topics.map((t) => `<button type="button" class="st-topic" data-id="${esc(t.id)}" aria-pressed="false"><span class="lx-tick" aria-hidden="true"></span>${esc(t.title)}</button>`).join('')}</div>`).join('');
+    $$('#multiList .st-topic').forEach((b) => b.addEventListener('click', () => toggle(b)));
+    $$('#multiList .st-strand-all').forEach((b) => b.addEventListener('click', () => {
+      const rows = $$(`#multiList .lx-strand:nth-child(${Number(b.dataset.strand) + 1}) .st-topic`);
+      const allOn = rows.every((r) => r.classList.contains('on'));
+      rows.forEach((r) => setPicked(r, !allOn));
+      paintGo();
+    }));
+    paintGo();
+  }
+
+  function setPicked(b, on) {
+    if (on && multi.picked.size >= 12 && !multi.picked.has(b.dataset.id)) return;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    if (on) multi.picked.add(b.dataset.id); else multi.picked.delete(b.dataset.id);
+  }
+  function toggle(b) { setPicked(b, !b.classList.contains('on')); paintGo(); }
+  function paintGo() {
+    const n = multi.picked.size;
+    $('#multiGo').disabled = !n;
+    const base = multi.kind === 'test' ? (P.role === 'student' ? 'Start the test' : 'Make the test') : 'Start';
+    $('#multiGo').textContent = n ? `${base} · ${n} topic${n > 1 ? 's' : ''}` : 'Pick at least one topic';
+  }
+
+  function goMulti() {
+    const extra = { level: $('#multiLevel').value, n: $('#multiCount').value };
+    if (multi.kind === 'test' && P.role === 'student') extra.min = $('#multiMinutes').value;
+    location.href = practiceUrl(multi.kind, Array.from(multi.picked), extra);
+  }
+
+  // ---- wiring ------------------------------------------------------------------
+  function wire() {
+    $$('.st-role').forEach((b) => b.addEventListener('click', () => {
+      draft = { role: b.dataset.role, grades: P && P.role === b.dataset.role ? P.grades.slice() : [], subject: (P && P.subject) || 'math' };
+      askGrade();
+    }));
+    $('#gradeNext').addEventListener('click', () => draft.grades.length && askSubject());
+    $$('.st-subject').forEach((b) => b.addEventListener('click', () => finishSetup(b.dataset.subject)));
+    $$('[data-back]').forEach((b) => b.addEventListener('click', () => {
+      if (!$('#subjectView').hidden) { if (draft.role === 'student') draft.grades = []; askGrade(); } else askRole();
+    }));
+    $('#changeBtn').addEventListener('click', askRole);
+    $$('#homeView .lx-seg button').forEach((b) => b.addEventListener('click', () => { P.subject = b.dataset.subject; store(P); syncLearn(); home(); }));
+    $('#sheetClose').addEventListener('click', () => $('#topicSheet').close());
+    $('#topicSheet').addEventListener('click', (e) => { if (e.target === $('#topicSheet')) $('#topicSheet').close(); });
+    $$('#levelRow button').forEach((b) => b.addEventListener('click', () => {
+      level = b.dataset.level;
+      $$('#levelRow button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      paintSheet();
+    }));
+    $('#multiBack').addEventListener('click', home);
+    $('#multiGo').addEventListener('click', goMulti);
+    // Skipping still counts as a visit, so the full site doesn't send them back here.
+    $('#skipLink').addEventListener('click', () => { if (!P) store({ skipped: true, at: Date.now() }); });
+  }
+
+  wire();
+  const wantsChange = new URLSearchParams(location.search).get('change') === '1';
+  if (P && P.role && Array.isArray(P.grades) && P.grades.length && !wantsChange) home(); else askRole();
+})();

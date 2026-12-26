@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/img/boardsy-logo.png?v=boardsy13" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7fb" />
+  <title>Boardsy | Practice</title>
+  <meta name="robots" content="noindex" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/learn.css?v=learn2" />
+  <link rel="stylesheet" href="/start.css?v=start1" />
+</head>
+<body data-page="practice">
+  <div class="lx-app" id="app">
+    <header class="lx-top">
+      <a class="lx-icon" href="/start" id="backLink" aria-label="Back to topics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <span class="lx-bar-title" id="kindLabel">Practice</span>
+      <span class="pr-timer" id="timer" hidden>15:00</span>
+      <span class="lx-icon" id="timerSpacer"></span>
+    </header>
+
+    <div class="pr-head" id="head" hidden>
+      <h1 id="setTitle"></h1>
+      <p id="setSub"></p>
+    </div>
+
+    <div class="pr-loading" id="loading">
+      <div class="lx-owl-sm" data-owl></div>
+      <p id="loadingText">Athena is writing your practice…</p>
+    </div>
+
+    <div class="pr-error" id="error" hidden>
+      <p id="errorText">Something went wrong.</p>
+      <button class="lx-btn" type="button" id="retryBtn">Try again</button>
+    </div>
+
+    <!-- flashcards -->
+    <section id="cardsView" hidden>
+      <div class="pr-card">
+        <button class="pr-flip" id="flip" type="button" aria-label="Flip the card">
+          <span class="pr-face pr-front"><small>Question</small><span id="cardFront"></span></span>
+          <span class="pr-face pr-back"><small>Answer</small><span id="cardBack"></span></span>
+        </button>
+      </div>
+      <div class="pr-nav">
+        <button class="lx-btn lx-btn-ghost" type="button" id="prevCard">Back</button>
+        <span class="pr-count" id="cardCount">1 / 10</span>
+        <button class="lx-btn" type="button" id="nextCard">Next</button>
+      </div>
+      <p class="pr-note">Tap the card to flip it.</p>
+    </section>
+
+    <!-- questions, word problems, tests -->
+    <section id="quizView" hidden>
+      <div class="pr-progress"><i id="quizProg"></i></div>
+      <div class="pr-q">
+        <div class="pr-meta"><span id="qNum">Question 1 of 8</span><span class="pr-lvl" id="qLvl"></span></div>
+        <h2 id="qText"></h2>
+        <div class="pr-choices" id="qChoices"></div>
+        <div class="pr-explain" id="qExplain" hidden></div>
+      </div>
+      <div class="pr-bottom">
+        <button class="lx-btn lx-btn-ghost" type="button" id="qPrev" hidden>Back</button>
+        <button class="lx-btn" type="button" id="qNext" disabled>Check</button>
+      </div>
+    </section>
+
+    <!-- score and review -->
+    <section id="doneView" hidden>
+      <div class="pr-score">
+        <b id="scoreBig">7 / 8</b>
+        <p id="scoreSub">Nice work!</p>
+      </div>
+      <div class="pr-review" id="review"></div>
+    </section>
+
+    <!-- tools: print, new set, save, email, slides -->
+    <section id="tools" hidden>
+      <div class="pr-tools">
+        <button class="lx-btn lx-btn-ghost" type="button" id="printBtn">Print / PDF</button>
+        <button class="lx-btn lx-btn-ghost" type="button" id="newBtn">New set</button>
+        <button class="lx-btn is-wide" type="button" id="saveBtn">Save to my library</button>
+        <button class="lx-btn lx-btn-ghost" type="button" id="slidesBtn" hidden>Make slides</button>
+        <button class="lx-btn lx-btn-ghost" type="button" id="emailBtn" hidden>Email the link</button>
+        <a class="lx-btn lx-btn-ghost is-wide" id="openLib" href="/library" hidden>Open in my library</a>
+      </div>
+      <form class="pr-mail" id="mailForm" hidden>
+        <input type="text" id="mailTo" placeholder="Emails, separated by commas" aria-label="Email addresses" />
+        <button class="lx-btn" type="submit">Send the link</button>
+      </form>
+      <p class="pr-note" id="toolNote" hidden></p>
+      <label class="pr-note" id="keyWrap"><input type="checkbox" id="withKey" checked /> Print the answer key on the last page</label>
+    </section>
+
+    <!-- what goes on paper -->
+    <div class="pr-print" id="printSheet" aria-hidden="true"></div>
+  </div>
+
+  <script src="/learn-avatar.js?v=learn1"></script>
+  <script src="/practice.js?v=practice1"></script>
+</body>
+</html>
