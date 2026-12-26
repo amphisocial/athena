@@ -149,3 +149,8 @@
   .pr-print .pp-key { break-before: page; }
   .pr-print .pp-key li { margin-bottom: 6pt; }
 }
+
+/* Students choose game mode or the simple view. */
+a.st-role { color: inherit; text-decoration: none; }
+.st-mode-game { border-color: #c7d2fe; background: linear-gradient(135deg, #eef2ff, #fff); }
+.st-mode-game .st-emoji { background: #e0e7ff; }

@@ -240,6 +240,10 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('first-time visitors to the home page are sent to the simple start', /location\.replace\('\/start'/.test(pub('index.html')) && /boardsy\.start\.v1/.test(pub('start.js')));
   ok('the start page asks who, which grade and which subject', ['data-role="student"', 'data-role="parent"', 'data-role="teacher"', 'id="gradePick"', 'data-subject="science"'].every((x) => pub('start.html').includes(x)));
 
+  ok('students can pick game mode or the simple view', pub('start.html').includes('id="modeView"') && pub('start.html').includes('href="/world"') && /askMode\(\)/.test(pub('start.js')));
+  const worldJs = pub('world.js');
+  ok('game mode is a 3D school with doors for grade, subject, unit and topic, and saves the same profile', /app\.get\('\/world'/.test(server) && /three\.js\/r128\/three\.min\.js/.test(pub('world.html')) && ['Grade ${n}', 'SUBJECTS', 'strandIndex', 'openTopic', "localStorage.setItem(KEY"].every((x) => worldJs.includes(x)));
+  ok('game mode works with arrow keys, on-screen arrows, tapping a door, a door list, and has a way back to the simple view', ['ArrowUp', 'KeyW', '#pad button', 'Raycaster', 'doorList'].every((x) => worldJs.includes(x)) && pub('world.html').includes('href="/start"'));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
