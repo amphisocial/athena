@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/img/boardsy-logo.png?v=boardsy13" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#140c1f" />
+  <title>Boardsy | 3D theater</title>
+  <meta name="robots" content="noindex" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/theater.css?v=theater1" />
+</head>
+<body data-page="theater">
+  <div class="th-app" id="app">
+    <canvas id="scene" tabindex="0" aria-label="A theater where Athena the owl teaches on a big stage"></canvas>
+
+    <!-- Shown when this device can't draw 3D: the same board and controls, flat. -->
+    <div class="th-flat" id="flat" hidden>
+      <div class="th-flat-stage">
+        <div class="th-flat-owl" id="flatOwl" aria-hidden="true">🦉</div>
+        <div class="th-flat-board" id="flatBoard"></div>
+      </div>
+      <p class="th-flat-note">This device can't draw the 3D theater, so here is Athena's board on its own.</p>
+    </div>
+
+    <header class="th-top">
+      <a class="th-brand" href="/start?pick=1" aria-label="Boardsy home"><img src="/img/boardsy-logo.svg?v=boardsy13" alt="" /><span>Boardsy</span></a>
+      <div class="th-title"><b id="tTitle">3D theater</b><small id="tMeta"></small></div>
+      <div class="th-top-btns">
+        <span class="th-live-pill" id="livePill" hidden></span>
+        <button type="button" class="th-chip" id="topicsBtn">Topics</button>
+        <button type="button" class="th-chip" id="liveBtn">Live class</button>
+        <a class="th-chip th-exit" id="exitLink" href="/start" aria-label="Leave the 3D theater">✕</a>
+      </div>
+    </header>
+
+    <div class="th-views" role="group" aria-label="Where to look">
+      <button type="button" data-view="seat" aria-pressed="true">Seat</button>
+      <button type="button" data-view="board" aria-pressed="false">Board</button>
+      <button type="button" data-view="stage" aria-pressed="false">Stage</button>
+      <button type="button" id="roomBtn" class="th-room">Classroom</button>
+    </div>
+
+    <div class="th-react" id="reactRow" hidden aria-label="Send a reaction">
+      <button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="👏">👏</button><button type="button" data-emoji="🤔">🤔</button><button type="button" data-emoji="😮">😮</button><button type="button" data-emoji="🎉">🎉</button>
+    </div>
+
+    <div class="th-bottom">
+      <div class="th-cap" id="capBox" aria-live="polite"><span class="th-cap-owl" aria-hidden="true">🦉</span><p id="cap">Pick a topic and Athena will explain it on the big board.</p></div>
+      <div class="th-controls" id="controls">
+        <button type="button" class="th-btn" id="prevBtn" aria-label="Back one step">⏮</button>
+        <button type="button" class="th-btn th-play" id="playBtn" aria-label="Play">▶</button>
+        <button type="button" class="th-btn" id="nextBtn" aria-label="Next step">⏭</button>
+        <span class="th-follow" id="followNote" hidden>Your teacher is leading</span>
+        <button type="button" class="th-btn th-reveal" id="revealBtn" hidden>Show answer</button>
+        <span class="th-sep"></span>
+        <button type="button" class="th-btn" id="askBtn">✋ Ask</button>
+        <button type="button" class="th-btn" id="drawBtn" aria-pressed="false">✏️ Draw</button>
+        <button type="button" class="th-btn" id="clearBtn" hidden>Clear</button>
+        <button type="button" class="th-btn" id="muteBtn" aria-pressed="false" aria-label="Sound on">🔊</button>
+      </div>
+    </div>
+
+    <div class="th-toast" id="toast" role="status" hidden></div>
+  </div>
+
+  <!-- Ask Athena (and, in a live class, the teacher) -->
+  <dialog class="th-sheet" id="askSheet" aria-labelledby="askTitle">
+    <form id="askForm" method="dialog">
+      <div class="th-sheet-head"><h2 id="askTitle">Ask a question</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+      <textarea id="askInput" rows="3" maxlength="300" placeholder="What would you like to know?"></textarea>
+      <div class="th-row">
+        <button type="submit" class="th-main" id="askAthena" value="athena">Ask Athena</button>
+        <button type="submit" class="th-ghost" id="askTeacher" value="teacher" hidden>Send to my teacher</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Topic picker -->
+  <dialog class="th-sheet" id="topicSheet" aria-labelledby="topicSheetTitle">
+    <div class="th-sheet-head"><h2 id="topicSheetTitle">What should Athena explain?</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+    <div class="th-row th-pickers">
+      <label>Grade <select id="gradeSel"></select></label>
+      <div class="th-seg" role="tablist"><button type="button" role="tab" data-subject="math" aria-selected="true">Math</button><button type="button" role="tab" data-subject="science" aria-selected="false">Science</button></div>
+    </div>
+    <div class="th-topics" id="topicList"></div>
+  </dialog>
+
+  <!-- Live class: start one, or run one -->
+  <dialog class="th-sheet" id="liveSheet" aria-labelledby="liveTitle">
+    <div class="th-sheet-head"><h2 id="liveTitle">Live class</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+    <div id="liveStart">
+      <p>Start a live class on <b id="liveTopic">this topic</b>. Your students open a link or scan a code and take a seat in the same theater. You lead: when you play, pause or move a step, Athena does it on every screen, and your pen marks show on their board too.</p>
+      <p class="th-small">Students type a first name to join. Only you see the names.</p>
+      <button type="button" class="th-main" id="liveGo">Start the live class</button>
+    </div>
+    <div id="liveRun" hidden>
+      <div class="th-code-row">
+        <img id="liveQr" alt="QR code to join the class" width="132" height="132" />
+        <div>
+          <p class="th-small">Class code</p>
+          <p class="th-code" id="liveCode">------</p>
+          <p class="th-small">Or open <span id="liveLinkText"></span></p>
+          <button type="button" class="th-ghost" id="liveCopy">Copy the link</button>
+        </div>
+      </div>
+      <h3><span id="liveCount">0</span> in the class</h3>
+      <ul class="th-roster" id="liveRoster"></ul>
+      <h3 id="handsHead" hidden>Questions</h3>
+      <ul class="th-hands" id="liveHands"></ul>
+      <button type="button" class="th-danger" id="liveEnd">End the class for everyone</button>
+    </div>
+  </dialog>
+
+  <!-- Joining a live class -->
+  <dialog class="th-sheet" id="joinSheet" aria-labelledby="joinTitle">
+    <form id="joinForm" method="dialog">
+      <div class="th-sheet-head"><h2 id="joinTitle">Join the live class</h2></div>
+      <label class="th-field">Class code <input id="joinCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+      <label class="th-field">Your first name <input id="joinName" maxlength="40" autocomplete="given-name" /></label>
+      <p class="th-small">Only your teacher sees your name.</p>
+      <p class="th-error" id="joinError" hidden></p>
+      <button type="submit" class="th-main">Take my seat</button>
+    </form>
+  </dialog>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/learn-avatar.js?v=learn1"></script>
+  <script src="/theater.js?v=theater1"></script>
+</body>
+</html>

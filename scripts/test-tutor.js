@@ -244,6 +244,16 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   const worldJs = pub('world.js');
   ok('game mode is a 3D school with doors for grade, subject, unit and topic, and saves the same profile', /app\.get\('\/world'/.test(server) && /three\.js\/r128\/three\.min\.js/.test(pub('world.html')) && ['Grade ${n}', 'SUBJECTS', 'strandIndex', 'openTopic', "localStorage.setItem(KEY"].every((x) => worldJs.includes(x)));
   ok('game mode works with arrow keys, on-screen arrows, tapping a door, a door list, and has a way back to the simple view', ['ArrowUp', 'KeyW', '#pad button', 'Raycaster', 'doorList'].every((x) => worldJs.includes(x)) && pub('world.html').includes('href="/start"'));
+  // The Boardsy logo, the 3D theater and its live classes.
+  const brandPages = ['index', 'learn', 'teach', 'start', 'learning', 'lessons', 'sandbox', 'study', 'world'];
+  ok('the Boardsy logo goes back to the start page on every page', brandPages.every((f) => /href="\/start\?pick=1"[^>]*aria-label="Boardsy home"/.test(pub(`${f}.html`))));
+  ok("the start page skips who and which grade when it already knows", /qs\.get\('pick'\) === '1'/.test(pub('start.js')) && /if \(hasGrades\) askSubject\(\)/.test(pub('start.js')));
+  const th = pub('theater.js');
+  ok('the 3D theater has a stage, a big board, Athena, a model of the topic and a flat fallback', /app\.get\('\/theater'/.test(server) && /three\.js\/r128\/three\.min\.js/.test(pub('theater.html'))
+    && ['makeOwl', 'boardMesh', 'buildProp', 'SEATS', 'classroom', "'/api/tutor/explain'", "'/api/tutor/ask'", 'wireFlatPen'].every((x) => th.includes(x)));
+  ok('live classes run on /ws/theater', /pathname === '\/ws\/theater' \? theaterWss/.test(server) && th.includes('/ws/theater') && fs.existsSync(path.join(__dirname, '..', 'server', 'theater-live.js')));
+  ok('every learning page has a 3D mode button, and topic sheets offer the theater', ['start', 'learn', 'practice', 'teach', 'world'].every((f) => pub(`${f}.html`).includes('/theater-link.js'))
+    && pub('start.js').includes('/theater?t=') && pub('world.js').includes('/theater?t=') && pub('teach.js').includes('/theater?t='));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

@@ -1,0 +1,229 @@
+/* theater-live.js: live classes in the 3D theater (/theater).
+ *
+ * A teacher (or anyone) starts a live class on one topic and gets a short
+ * code. Students open /theater?join=CODE, type a first name and take a seat.
+ * The host drives the lesson: which step Athena is on, whether she is
+ * playing, and pen marks on the big whiteboard. Every device loads the same
+ * lesson from /api/tutor/explain itself and Athena speaks on each device, so
+ * the room only carries small state messages, never free text from the host.
+ *
+ * Privacy, as in lesson-live.js: student names go to the host only. Other
+ * students see a head count and filled seats.
+ *
+ * Host -> server:    { type:'state', beat, playing, reveal, room }
+ *                    { type:'stroke', beat, color, pts:[[x,y],...] }  (0..1 board coords)
+ *                    { type:'clear', beat }
+ *                    { type:'kick', id }   { type:'end' }
+ * Student -> server: { type:'hand', text }   { type:'react', emoji }
+ * Server -> all:     { type:'sync', role, code, topic, state, strokes, count, seats, seat }
+ *                    { type:'state', ... } { type:'stroke', ... } { type:'clear', beat }
+ *                    { type:'presence', count, seats, roster? }   (roster to host only)
+ *                    { type:'react', emoji } { type:'ended' } { type:'kicked' }
+ * Server -> host:    { type:'hand', id, name, text }
+ */
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const MAX_ROOMS = 300;
+const MAX_STUDENTS = 60;
+const MAX_STROKES = 300;
+const MAX_POINTS = 400;
+const ROOM_TTL_MS = 4 * 60 * 60 * 1000;     // a class lasts at most four hours
+const EMPTY_GRACE_MS = 10 * 60 * 1000;      // a room with nobody in it closes after ten minutes
+const REACTIONS = ['👍', '👏', '❤️', '😮', '🤔', '🎉'];
+
+function newCode(rooms) {
+  for (let tries = 0; tries < 50; tries += 1) {
+    let c = '';
+    const bytes = crypto.randomBytes(6);
+    for (let i = 0; i < 6; i += 1) c += CODE_CHARS[bytes[i] % CODE_CHARS.length];
+    if (!rooms.has(c)) return c;
+  }
+  return null;
+}
+
+function cleanName(s) {
+  return String(s || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
+function clampNum(v, lo, hi) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return lo;
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function attachTheaterWebSocket(httpServer, deps) {
+  void httpServer; // upgrades are routed centrally in server.js
+  const { lookupTopic } = deps;
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const rooms = new Map(); // code -> room
+
+  const send = (ws, obj) => { try { if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj)); } catch (_) {} };
+  const toStudents = (room, obj) => room.students.forEach((c) => send(c.ws, obj));
+  const toAll = (room, obj) => { if (room.host) send(room.host.ws, obj); toStudents(room, obj); };
+  const seatsOf = (room) => [...room.students.values()].map((c) => c.seat);
+
+  function presence(room) {
+    const count = room.students.size;
+    const seats = seatsOf(room);
+    toStudents(room, { type: 'presence', count, seats, host: Boolean(room.host) });
+    if (room.host) {
+      send(room.host.ws, { type: 'presence', count, seats, host: true, roster: [...room.students.values()].map((c) => ({ id: c.id, name: c.name, seat: c.seat })) });
+    }
+  }
+
+  function closeRoom(room, why) {
+    toStudents(room, { type: 'ended', why: why || '' });
+    room.students.forEach((c) => { try { c.ws.close(4000, 'Class ended'); } catch (_) {} });
+    room.students.clear();
+    rooms.delete(room.code);
+  }
+
+  // Sweep old and empty rooms.
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    rooms.forEach((room) => {
+      const empty = !room.host && room.students.size === 0;
+      if (now - room.createdAt > ROOM_TTL_MS) closeRoom(room, 'time');
+      else if (empty && now - room.emptySince > EMPTY_GRACE_MS) rooms.delete(room.code);
+    });
+  }, 60 * 1000);
+  if (sweep.unref) sweep.unref();
+
+  function firstFreeSeat(room) {
+    const used = new Set(seatsOf(room));
+    for (let i = 0; i < MAX_STUDENTS + 10; i += 1) if (!used.has(i)) return i;
+    return 0;
+  }
+
+  wss.on('connection', async (ws, req) => {
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch (_) { ws.close(4001, 'Bad request'); return; }
+    const q = url.searchParams;
+    const isHostAsk = q.get('host') === '1';
+    let room = null;
+    let me = null;
+
+    try {
+      if (isHostAsk) {
+        const code = String(q.get('code') || '').toUpperCase();
+        const token = String(q.get('token') || '');
+        if (code && token) {
+          // A host coming back after a reload.
+          room = rooms.get(code);
+          if (!room || !token || room.hostToken.length !== token.length
+            || !crypto.timingSafeEqual(Buffer.from(room.hostToken), Buffer.from(token))) {
+            ws.close(4004, 'That class has ended'); return;
+          }
+          if (room.host) { try { room.host.ws.close(4009, 'Opened somewhere else'); } catch (_) {} }
+        } else {
+          if (rooms.size >= MAX_ROOMS) { ws.close(4013, 'Too many live classes right now'); return; }
+          const topic = await lookupTopic(String(q.get('t') || ''));
+          if (!topic) { ws.close(4004, 'Topic not found'); return; }
+          const newC = newCode(rooms);
+          if (!newC) { ws.close(4013, 'Try again'); return; }
+          room = {
+            code: newC, hostToken: crypto.randomBytes(18).toString('hex'), topic,
+            host: null, students: new Map(), nextId: 1,
+            state: { beat: -1, playing: false, reveal: false, room: q.get('room') === 'classroom' ? 'classroom' : 'theater' },
+            strokes: [], createdAt: Date.now(), emptySince: Date.now()
+          };
+          rooms.set(newC, room);
+        }
+        me = { ws, isHost: true };
+        room.host = me;
+        send(ws, { type: 'sync', role: 'host', code: room.code, token: room.hostToken, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room) });
+        presence(room);
+      } else {
+        const code = String(q.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        room = rooms.get(code);
+        if (!room) { ws.close(4004, 'No live class with that code'); return; }
+        if (room.students.size >= MAX_STUDENTS) { ws.close(4013, 'This class is full'); return; }
+        const name = cleanName(q.get('name'));
+        if (!name) { ws.close(4002, 'Type your name first'); return; }
+        if (room.removed && room.removed.has(name.toLowerCase())) { ws.close(4008, 'Removed by the teacher'); return; }
+        me = { ws, isHost: false, id: `s${room.nextId++}`, name, seat: firstFreeSeat(room), lastHand: 0, lastReact: 0 };
+        room.students.set(me.id, me);
+        send(ws, { type: 'sync', role: 'student', code: room.code, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), seat: me.seat });
+        presence(room);
+      }
+    } catch (e) {
+      try { ws.close(1011, 'Server error'); } catch (_) {}
+      return;
+    }
+
+    ws.on('message', (raw) => {
+      let msg;
+      try { msg = JSON.parse(String(raw)); } catch (_) { return; }
+      if (!msg || typeof msg.type !== 'string' || !rooms.has(room.code)) return;
+
+      if (me.isHost) {
+        if (msg.type === 'state') {
+          room.state = {
+            beat: Math.round(clampNum(msg.beat, -1, 99)),
+            playing: Boolean(msg.playing),
+            reveal: Boolean(msg.reveal),
+            room: msg.room === 'classroom' ? 'classroom' : 'theater'
+          };
+          toStudents(room, Object.assign({ type: 'state' }, room.state));
+        } else if (msg.type === 'stroke') {
+          const pts = Array.isArray(msg.pts) ? msg.pts.slice(0, MAX_POINTS)
+            .map((p) => [clampNum(p && p[0], 0, 1), clampNum(p && p[1], 0, 1)]) : [];
+          if (pts.length < 2) return;
+          const color = /^#[0-9a-f]{6}$/i.test(String(msg.color)) ? msg.color : '#e11d48';
+          const stroke = { beat: Math.round(clampNum(msg.beat, -1, 99)), color, pts };
+          room.strokes.push(stroke);
+          if (room.strokes.length > MAX_STROKES) room.strokes.splice(0, room.strokes.length - MAX_STROKES);
+          toStudents(room, Object.assign({ type: 'stroke' }, stroke));
+        } else if (msg.type === 'clear') {
+          const beat = Math.round(clampNum(msg.beat, -1, 99));
+          room.strokes = room.strokes.filter((s) => s.beat !== beat);
+          toStudents(room, { type: 'clear', beat });
+        } else if (msg.type === 'kick') {
+          const target = room.students.get(String(msg.id || ''));
+          if (target) {
+            room.removed = room.removed || new Set();
+            room.removed.add(target.name.toLowerCase());
+            send(target.ws, { type: 'kicked' });
+            try { target.ws.close(4008, 'Removed by the teacher'); } catch (_) {}
+            room.students.delete(target.id);
+            presence(room);
+          }
+        } else if (msg.type === 'end') {
+          closeRoom(room, 'host');
+          try { ws.close(1000, 'Class ended'); } catch (_) {}
+        }
+        return;
+      }
+
+      // Students
+      const now = Date.now();
+      if (msg.type === 'hand') {
+        if (now - me.lastHand < 5000) return;
+        me.lastHand = now;
+        const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
+        if (room.host) send(room.host.ws, { type: 'hand', id: me.id, name: me.name, text });
+        send(ws, { type: 'hand:sent' });
+      } else if (msg.type === 'react') {
+        if (now - me.lastReact < 1500) return;
+        me.lastReact = now;
+        const emoji = REACTIONS.includes(msg.emoji) ? msg.emoji : null;
+        if (emoji) toAll(room, { type: 'react', emoji, seat: me.seat });
+      }
+    });
+
+    ws.on('close', () => {
+      if (!rooms.has(room.code)) return;
+      if (me.isHost) { if (room.host === me) room.host = null; }
+      else room.students.delete(me.id);
+      if (!room.host && room.students.size === 0) room.emptySince = Date.now();
+      presence(room);
+    });
+  });
+
+  wss.roomCount = () => rooms.size;
+  return wss;
+}
+
+module.exports = { attachTheaterWebSocket, cleanName };

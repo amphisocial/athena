@@ -429,7 +429,8 @@
       row(`/learn?t=${encodeURIComponent(t.id)}`, '🦉', 'Learn it with Athena', 'A short lesson with a picture you can play with', true),
       row(practiceUrl('questions', t.id, lv), '✅', 'Quiz me', `${lvText} questions with answers explained`),
       row(practiceUrl('word', t.id, lv), '📝', 'Word problems', `${lvText} real-life problems with steps`),
-      row(practiceUrl('flashcards', t.id), '🃏', 'Flashcards', 'Flip through the key ideas')
+      row(practiceUrl('flashcards', t.id), '🃏', 'Flashcards', 'Flip through the key ideas'),
+      row(`/theater?t=${encodeURIComponent(t.id)}`, '🎭', 'Watch it in 3D', 'Sit in the theater while Athena explains on a big stage')
     ].join('');
     $$('#topicActions a').forEach((a) => a.addEventListener('click', (e) => { if (window.__go) { e.preventDefault(); go(a.getAttribute('href')); } }));
   }
