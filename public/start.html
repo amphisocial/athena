@@ -12,10 +12,27 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/learn.css?v=learn3" />
-  <link rel="stylesheet" href="/start.css?v=start1" />
+  <link rel="stylesheet" href="/start.css?v=lang1" />
+  <script src="/i18n.js?v=lang1"></script>
 </head>
 <body data-page="start">
   <div class="lx-app" id="app">
+
+    <!-- ===== 0. Which language? ===== -->
+    <section class="lx-view st-step" id="langView" hidden data-no-i18n data-no-home>
+      <header class="lx-top">
+        <a class="lx-brand" href="/start?pick=1" aria-label="Boardsy home"><img src="/img/boardsy-logo.svg?v=boardsy13" alt="" /><span>Boardsy</span></a>
+      </header>
+      <div class="st-hello">
+        <div class="lx-owl-sm" data-owl></div>
+        <h1>Pick your language<br><small class="st-lang-sub">Elige tu idioma · Choisis ta langue</small></h1>
+      </div>
+      <div class="st-roles">
+        <button type="button" class="st-role st-lang" data-lang="en" lang="en"><span class="st-emoji" aria-hidden="true">🇺🇸</span><b>English</b><small>Lessons, voice and practice in English</small></button>
+        <button type="button" class="st-role st-lang" data-lang="es" lang="es"><span class="st-emoji" aria-hidden="true">🇪🇸</span><b>Español</b><small>Lecciones, voz y práctica en español</small></button>
+        <button type="button" class="st-role st-lang" data-lang="fr" lang="fr"><span class="st-emoji" aria-hidden="true">🇫🇷</span><b>Français</b><small>Leçons, voix et exercices en français</small></button>
+      </div>
+    </section>
 
     <!-- ===== 1. Who are you? ===== -->
     <section class="lx-view st-step" id="roleView" hidden>
@@ -31,7 +48,7 @@
         <button type="button" class="st-role" data-role="parent"><span class="st-emoji" aria-hidden="true">🏡</span><b>I'm a parent</b><small>Flashcards and practice for my child</small></button>
         <button type="button" class="st-role" data-role="teacher"><span class="st-emoji" aria-hidden="true">🍎</span><b>I'm a teacher</b><small>Make class material, tests and handouts</small></button>
       </div>
-      <p class="lx-foot"><a href="/?home=1" id="skipLink">Skip, show me the full site</a></p>
+      <p class="lx-foot"><a href="/?home=1" id="skipLink">Skip, show me the full site</a> · <a href="#" id="langLink">🌐 Language</a></p>
     </section>
 
     <!-- ===== 1b. Students: game mode or simple view? ===== -->
@@ -137,8 +154,8 @@
     <div class="st-actions" id="sheetActions"></div>
   </dialog>
 
-  <script src="/learn-avatar.js?v=learn3"></script>
-  <script src="/start.js?v=start2"></script>
+  <script src="/learn-avatar.js?v=lang1"></script>
+  <script src="/start.js?v=lang1"></script>
   <script src="/theater-link.js?v=theater1" defer></script>
 </body>
 </html>

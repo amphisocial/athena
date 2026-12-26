@@ -250,7 +250,7 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok("the start page skips who and which grade when it already knows", /qs\.get\('pick'\) === '1'/.test(pub('start.js')) && /if \(hasGrades\) askSubject\(\)/.test(pub('start.js')));
   const th = pub('theater.js');
   ok('the 3D theater has a stage, a big board, Athena, a model of the topic and a flat fallback', /app\.get\('\/theater'/.test(server) && /three\.js\/r128\/three\.min\.js/.test(pub('theater.html'))
-    && ['makeOwl', 'boardMesh', 'buildProp', 'SEATS', 'classroom', "'/api/tutor/explain'", "'/api/tutor/ask'", 'wireFlatPen'].every((x) => th.includes(x)));
+    && ['makeOwl', 'boardMesh', 'buildModel', 'SEATS', 'classroom', "'/api/tutor/explain'", "'/api/tutor/ask'", 'wireFlatPen'].every((x) => th.includes(x)));
   ok('live classes run on /ws/theater', /pathname === '\/ws\/theater' \? theaterWss/.test(server) && th.includes('/ws/theater') && fs.existsSync(path.join(__dirname, '..', 'server', 'theater-live.js')));
   ok('every learning page has a 3D mode button, and topic sheets offer the theater', ['start', 'learn', 'practice', 'teach', 'world'].every((f) => pub(`${f}.html`).includes('/theater-link.js'))
     && pub('start.js').includes('/theater?t=') && pub('world.js').includes('/theater?t=') && pub('teach.js').includes('/theater?t='));
@@ -264,7 +264,11 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('the stage teacher can be a suited man or woman, the owl, or our own heroes and villains, with lips and a pointer stick', ['teacher-f', 'teacher-m', 'owl', 'hero-f', 'hero-m', 'villain-f', 'villain-m', 'mouth', 'stick', 'ACCENTS'].every((x) => tav.includes(x))
     && pub('theater.html').includes('/theater-avatars.js') && th.includes('function chooseAvatar') && av.includes('function setStyle') && av.includes('onboundary'));
   ok("in a live class every student sees and hears the teacher's pick", th.includes('avatar: mine.avatar, accent: mine.accent') && th.includes('classAv = want') && /avatar: \/\^\[a-z\]/.test(fs.readFileSync(path.join(__dirname, '..', 'server', 'theater-live.js'), 'utf8')));
-  ok("the 3D model follows the function on each step, and turns slowly", ['function mathOf', 'function parseFn', 'function buildGraphProp', 'stepModel(mathNow())', 'dt * 0.15'].every((x) => th.includes(x)) && !/eval\(|new Function/.test(th));
+  const tm = pub('theater-models.js');
+  ok('the 3D model beside the board comes from theater-models.js, follows each step, and has no stand-in cube', /theater-models\.js[^]*theater\.js/.test(pub('theater.html'))
+    && ['TMod.specFor', 'function stepModel', 'scene3d.stepModel()', 'prop.sway'].every((x) => th.includes(x)) && !th.includes("'cubes'") && !/eval\(|new Function/.test(th + tm));
+  const tutorSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'tutor.js'), 'utf8');
+  ok('AI lessons may name a model per step, and only real models that fit the step are kept', tutorSrc.includes('Models.PROMPT') && tutorSrc.includes('Models.sanitize') && tutorSrc.includes('Models.relevant'));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

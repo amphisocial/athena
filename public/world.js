@@ -147,7 +147,9 @@
 
   // Small helpers in Boardsy colors who walk ahead and pop through doors,
   // so the halls feel alive. They are part of the scenery.
-  function makeHelper(color) {
+  function makeHelper(color, i) {
+    const AV = window.TheaterAvatars;
+    if (AV && AV.buildWalker) { try { return AV.buildWalker(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
     const h = new THREE.Group();
     const m = (c) => new THREE.MeshLambertMaterial({ color: c });
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.75, 14), m(color));
@@ -303,7 +305,7 @@
     const owl = makeOwl();
     s.add(owl);
     const helpers = [0xf97316, 0x8b5cf6].map((c, i) => {
-      const h = makeHelper(c);
+      const h = makeHelper(c, i);
       h.position.set(i ? 1 : -1, 0, 3 + i * 2);
       s.add(h);
       return { mesh: h, target: null, wait: 1 + i * 1.5, alpha: 1 };

@@ -108,7 +108,12 @@
     const L = T.lesson;
     if (!L) return '';
     if (step < 0) return [avInfo().hello, L.hook].filter(Boolean).join(' ');
-    if (step < nBeats()) return (L.beats[step] && (L.beats[step].say || L.beats[step].board)) || '';
+    if (step < nBeats()) {
+      const line = (L.beats[step] && (L.beats[step].say || L.beats[step].board)) || '';
+      // Now and then the character adds one of their fun lines.
+      const q = avInfo().quips;
+      return step % 2 === 1 && q && q.length && line ? `${q[Math.floor(step / 2) % q.length]} ${line}` : line;
+    }
     const ck = checkInfo();
     if (ck) {
       if (T.reveal) return revealText();
@@ -276,7 +281,7 @@
       drawCheck(g, body);
     }
 
-    if (scene3d && scene3d.stepModel) { try { scene3d.stepModel(mathNow()); } catch (_) {} }
+    if (scene3d && scene3d.stepModel) { try { scene3d.stepModel(); } catch (_) {} }
     const p = page();
     strokes.forEach((s) => { if (s.beat === p) drawStroke(g, s); });
     if (pending) drawStroke(g, pending);
@@ -487,7 +492,7 @@
       T.error = e.message || "Athena couldn't load this topic. Try again in a minute.";
     }
     T.loading = false;
-    if (T.topic && scene3d) scene3d.setProp(T.topic);
+    if (scene3d) scene3d.stepModel();
     drawBoard(); capForStep(); paintControls();
     return !T.error;
   }
@@ -670,14 +675,13 @@
         propKey = key;
       } catch (e) { prop = null; propKey = ''; console.warn('[theater] model', e); }
     }
-    function setProp(topic) { showProp(() => buildProp(THREE, mat, topic), `topic:${topic ? topic.id || topic.title : ''}`); }
-    // Each step can bring its own model: a step that writes a function (like
-    // f(x) = 2x + 3) gets that exact graph; otherwise the topic's model stays.
-    function stepModel(m) {
-      if (m) { if (propKey !== `fn:${m.label}`) showProp(() => buildGraphProp(THREE, mat, m), `fn:${m.label}`); }
-      else if (!/^topic:/.test(propKey)) setProp(T.topic);
+    // The model follows the lesson: each step brings the model for what it says.
+    function stepModel() {
+      const spec = modelNow();
+      if (spec && spec.key !== propKey) showProp(() => buildModel(THREE, mat, spec), spec.key);
     }
-    setProp(null);
+    const setProp = stepModel;
+    stepModel();
 
     // Classmates: in a live class these are the students who joined; on your own,
     // a few to keep you company.
@@ -687,6 +691,9 @@
     const SKIN = [0xf1c9a5, 0xd9a066, 0x8d5524, 0xe0ac69, 0xc68642, 0xffdbac];
     const kids = new THREE.Group(); scene.add(kids);
     function makeKid(i) {
+      if (AV && AV.buildKid) {
+        try { const kd = AV.buildKid(THREE, i); kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); return k; } catch (e) { console.error('[theater] kid', e); }
+      }
       const k = new THREE.Group();
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.8, 12), mat(KID_COLORS[i % KID_COLORS.length]));
       body.position.y = 0.4;
@@ -852,11 +859,10 @@
       }
 
       if (prop) {
-        // Grows in when it changes. Graphs sway gently and keep facing the class, so a
-        // line never looks backwards; other models turn slowly.
+        // Grows in when it changes. Flat models sway gently and keep facing the class,
+        // so nothing reads backwards; the rest move themselves (slowly).
         if (prop.grow < 1) { prop.grow = Math.min(1, prop.grow + dt * 2.2); const e = 1 - Math.pow(1 - prop.grow, 3); prop.group.scale.setScalar(prop.base * (0.3 + 0.7 * e)); }
         if (prop.sway) prop.group.rotation.y = -0.3 + Math.sin(t * 0.3) * 0.28;
-        else prop.group.rotation.y += dt * 0.15;
         if (prop.update) prop.update(t, dt);
       }
       kids.children.forEach((kd) => { kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03; });
@@ -905,300 +911,28 @@
     return owl;
   }
 
-  // ---- a 3D model of the topic -------------------------------------------------------
-  // Chosen by words in the topic's title and strand. Each one is a few simple
-  // shapes; some move.
-  function pickProp(topic) {
-    if (!topic) return 'welcome';
-    const s = `${topic.title || ''} ${topic.strand || ''}`.toLowerCase();
-    const has = (re) => re.test(s);
-    if (has(/pythag|right triangle|triangle/)) return 'triangle';
-    if (has(/quadratic|parabola/)) return 'parabola';
-    if (has(/linear|slope|function|graph|coordinate|equation|inequalit|system/)) return 'line';
-    if (has(/fraction|ratio|percent|proportion|decimal|rate/)) return 'pie';
-    if (has(/probab|chance|dice/)) return 'dice';
-    if (has(/statistic|data|mean|median|mode\b|histogram|plot|survey|sampl/)) return 'bars';
-    if (has(/integer|negative|number line|absolute|rational|irrational|real number/)) return 'numberline';
-    if (has(/volume|surface|area|prism|cylinder|cone|sphere|solid|3-d|3d|shape|geometry|angle|circle|polygon/)) return 'solids';
-    if (has(/dna|gene|heredit|inherit|trait|chromosome/)) return 'dna';
-    if (has(/cell|organism|tissue|bacteri|microb/)) return 'cell';
-    if (has(/atom|element|matter|chemical|molecule|compound|periodic|reaction|substance|mixture/)) return 'atom';
-    if (has(/planet|solar|orbit|gravity|moon|star|sun|space|universe|galax/)) return 'solar';
-    if (has(/earth|weather|climate|rock|plate|volcano|ocean|water cycle|atmosphere|erosion/)) return 'earth';
-    if (has(/magnet|electric|circuit|current|charge/)) return 'magnet';
-    if (has(/wave|sound|light|energy|heat|thermal/)) return 'wave';
-    if (has(/force|motion|speed|velocity|acceleration|newton|friction|momentum/)) return 'ramp';
-    if (has(/plant|photosynth|ecosystem|food (chain|web)|habitat|tree|flower|leaf|living/)) return 'tree';
-    if (has(/exponent|power|scientific notation|square root|radical/)) return 'cubes';
-    return topic.subject === 'science' ? 'atom' : 'cubes';
+  // ---- the 3D model beside the board ------------------------------------------------
+  // theater-models.js picks a model for what the lesson is saying right now (the
+  // step's own words, the model the lesson asked for, or the topic) and builds it.
+  const TMod = window.TheaterModels || null;
+  const mathOf = TMod ? TMod.mathOf : () => null;
+  function modelNow() {
+    if (!TMod) return null;
+    if (!T.lesson && !T.topic) return { key: 'welcome', type: 'welcome' };
+    return TMod.specFor({ lesson: T.lesson, step: T.step, topic: T.topic, answer: T.answer });
   }
-
-  function buildProp(THREE, mat, topic) {
-    const kind = pickProp(topic);
-    const g = new THREE.Group();
-    const add = (geo, color, x, y, z, extra) => { const m = new THREE.Mesh(geo, mat(color, extra)); m.position.set(x || 0, y || 0, z || 0); g.add(m); return m; };
-    const edges = (mesh, color) => { const l = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: color || 0x0f1e35 })); l.position.copy(mesh.position); l.rotation.copy(mesh.rotation); g.add(l); };
-    const tube = (pts, color, r) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, r || 0.05, 8, false), color);
-    let update = null;
-
-    if (kind === 'welcome') {
-      const s = add(new THREE.IcosahedronGeometry(0.8, 0), 0x7c3aed); edges(s, 0xffffff);
-    } else if (kind === 'solids') {
-      edges(add(new THREE.BoxGeometry(0.8, 0.8, 0.8), 0x60a5fa, -0.55, -0.3, 0.2));
-      edges(add(new THREE.CylinderGeometry(0.35, 0.35, 0.9, 24), 0xfbbf24, 0.55, -0.25, 0.25));
-      edges(add(new THREE.ConeGeometry(0.4, 0.9, 24), 0xf472b6, 0, -0.25, -0.55));
-      add(new THREE.SphereGeometry(0.33, 24, 16), 0x34d399, 0, 0.55, 0);
-    } else if (kind === 'cubes') {
-      for (let i = 0; i < 3; i += 1) for (let j = 0; j < 3; j += 1) for (let k = 0; k < 3; k += 1) {
-        const c = add(new THREE.BoxGeometry(0.42, 0.42, 0.42), [0x60a5fa, 0x3b82f6, 0x2563eb][(i + j + k) % 3], (i - 1) * 0.46, (j - 1) * 0.46, (k - 1) * 0.46);
-        edges(c, 0xffffff);
-      }
-    } else if (kind === 'triangle') {
-      // 3-4-5 triangle with a square on each side.
-      const a = 0.9; const b = 1.2;
-      const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(b, 0); sh.lineTo(0, a); sh.lineTo(0, 0);
-      const tri = add(new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: false }), 0xfbbf24, -b / 2, -a / 2, 0);
-      void tri;
-      const sq = (len, color, cx, cy, rot) => { const m = add(new THREE.BoxGeometry(len, len, 0.08), color, cx - b / 2, cy - a / 2, 0.02); m.rotation.z = rot; edges(m, 0xffffff); };
-      sq(b, 0x60a5fa, b / 2, -b / 2, 0);
-      sq(a, 0xf472b6, -a / 2, a / 2, 0);
-      const c = Math.hypot(a, b); const ang = Math.atan2(-a, b);
-      const mx = b / 2 + (a / c) * (c / 2); const my = a / 2 + (b / c) * (c / 2);
-      sq(c, 0x34d399, mx, my, ang);
-      g.scale.setScalar(0.9);
-    } else if (kind === 'line' || kind === 'parabola') {
-      add(new THREE.BoxGeometry(2.4, 0.03, 0.03), 0x0f1e35);
-      add(new THREE.BoxGeometry(0.03, 2.4, 0.03), 0x0f1e35);
-      for (let i = -4; i <= 4; i += 1) { if (i) { add(new THREE.BoxGeometry(0.01, 2.4, 0.01), 0x94a3b8, i * 0.27, 0, -0.02); add(new THREE.BoxGeometry(2.4, 0.01, 0.01), 0x94a3b8, 0, i * 0.27, -0.02); } }
-      const pts = [];
-      for (let x = -1.1; x <= 1.1001; x += 0.1) pts.push(new THREE.Vector3(x, kind === 'parabola' ? x * x * 0.95 - 0.7 : x * 0.75 + 0.15, 0.04));
-      tube(pts, kind === 'parabola' ? 0xdb2777 : 0x2563eb, 0.045);
-      const dot = add(new THREE.SphereGeometry(0.09, 16, 12), 0xf59e0b, 0, 0, 0.05);
-      update = (t) => { const x = Math.sin(t * 0.9) * 1.0; dot.position.set(x, kind === 'parabola' ? x * x * 0.95 - 0.7 : x * 0.75 + 0.15, 0.06); };
-    } else if (kind === 'pie') {
-      const colors = [0xf59e0b, 0x60a5fa, 0x34d399, 0xf472b6];
-      colors.forEach((c, i) => {
-        const m = add(new THREE.CylinderGeometry(0.9, 0.9, 0.3, 32, 1, false, (i * Math.PI) / 2, Math.PI / 2), c);
-        const mid = (i * Math.PI) / 2 + Math.PI / 4;
-        if (i === 0) { m.position.set(Math.sin(mid) * 0.25, 0.15, Math.cos(mid) * 0.25); m.userData.out = true; }
-      });
-      g.rotation.x = 0.5;
-      const first = g.children[0];
-      update = (t) => { const o = 0.15 + Math.max(0, Math.sin(t * 1.2)) * 0.25; first.position.set(Math.sin(Math.PI / 4) * o, 0.1 + o * 0.3, Math.cos(Math.PI / 4) * o); };
-    } else if (kind === 'numberline') {
-      add(new THREE.BoxGeometry(2.6, 0.06, 0.06), 0x0f1e35);
-      for (let i = -5; i <= 5; i += 1) add(new THREE.BoxGeometry(0.03, i ? 0.18 : 0.32, 0.03), i < 0 ? 0xdc2626 : 0x2563eb, i * 0.24, 0, 0);
-      const hop = add(new THREE.SphereGeometry(0.1, 16, 12), 0xf59e0b, 0, 0.2, 0);
-      update = (t) => { const p = ((t * 0.6) % 2) - 1; hop.position.set(p * 1.2, 0.18 + Math.abs(Math.sin(t * 6)) * 0.25, 0); };
-    } else if (kind === 'bars') {
-      [0.6, 1.1, 0.8, 1.5, 1.0].forEach((h, i) => { const m = add(new THREE.BoxGeometry(0.3, h, 0.3), [0x60a5fa, 0x34d399, 0xf59e0b, 0xf472b6, 0xa78bfa][i], (i - 2) * 0.42, h / 2 - 0.7, 0); m.userData.h = h; });
-      add(new THREE.BoxGeometry(2.3, 0.04, 0.5), 0x0f1e35, 0, -0.72, 0);
-      const bars = g.children.slice(0, 5);
-      update = (t) => bars.forEach((m, i) => { const s = 0.75 + Math.sin(t * 1.4 + i) * 0.25; m.scale.y = s; m.position.y = (m.userData.h * s) / 2 - 0.7; });
-    } else if (kind === 'dice') {
-      const face = (n) => {
-        const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
-        x.fillStyle = '#fff'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#0f1e35';
-        const P = { 1: [[64, 64]], 2: [[34, 34], [94, 94]], 3: [[30, 30], [64, 64], [98, 98]], 4: [[34, 34], [94, 34], [34, 94], [94, 94]], 5: [[30, 30], [98, 30], [64, 64], [30, 98], [98, 98]], 6: [[34, 28], [94, 28], [34, 64], [94, 64], [34, 100], [94, 100]] };
-        P[n].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 11, 0, Math.PI * 2); x.fill(); });
-        return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
-      };
-      const mats = [1, 6, 2, 5, 3, 4].map(face);
-      const d1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), mats); d1.position.set(-0.45, 0, 0); g.add(d1);
-      const d2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), mats); d2.position.set(0.45, 0.1, 0.1); g.add(d2);
-      update = (t, dt) => { d1.rotation.x += dt * 1.3; d1.rotation.z += dt * 0.9; d2.rotation.y += dt * 1.1; d2.rotation.x -= dt * 0.7; };
-    } else if (kind === 'atom') {
-      [[0, 0, 0, 0xef4444], [0.16, 0.08, 0, 0x60a5fa], [-0.1, 0.12, 0.12, 0xef4444], [0.04, -0.14, 0.1, 0x60a5fa], [-0.08, -0.05, -0.15, 0xef4444]]
-        .forEach(([x, y, z, c]) => add(new THREE.SphereGeometry(0.15, 16, 12), c, x, y, z));
-      const electrons = [];
-      [0, Math.PI / 3, -Math.PI / 3].forEach((rot, i) => {
-        // Each orbit is a tilted plane; the electron rides its ring.
-        const pivot = new THREE.Group(); pivot.rotation.z = rot; g.add(pivot);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.012, 8, 64), mat(0x94a3b8)); ring.rotation.x = Math.PI / 2; pivot.add(ring);
-        const e = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), mat(0xfacc15)); pivot.add(e);
-        electrons.push({ e, speed: 1.6 + i * 0.5 });
-      });
-      update = (t) => electrons.forEach(({ e, speed }) => { const a = t * speed; e.position.set(Math.cos(a) * 0.95, 0, Math.sin(a) * 0.95); });
-    } else if (kind === 'cell') {
-      add(new THREE.SphereGeometry(1.0, 32, 24), 0x86efac, 0, 0, 0, { transparent: true, opacity: 0.35, depthWrite: false });
-      add(new THREE.SphereGeometry(0.32, 20, 16), 0x7c3aed, 0.15, 0.1, 0);
-      [[-0.5, -0.2, 0.3], [0.4, -0.45, -0.2], [-0.2, 0.5, -0.3], [0.55, 0.35, 0.3]].forEach(([x, y, z], i) => {
-        const m = add(THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.08, 0.25, 4, 8) : new THREE.CylinderGeometry(0.08, 0.08, 0.3, 10), [0xf97316, 0xef4444, 0x0ea5e9, 0xf97316][i], x, y, z);
-        m.rotation.set(i, i * 0.7, 0);
-      });
-    } else if (kind === 'solar') {
-      add(new THREE.SphereGeometry(0.35, 24, 18), 0xfbbf24, 0, 0, 0, { emissive: 0xf59e0b, emissiveIntensity: 0.8 });
-      const planets = [[0.65, 0.08, 0x94a3b8, 2.2], [0.95, 0.12, 0x60a5fa, 1.4], [1.25, 0.1, 0xef4444, 1.0]].map(([r, size, c, sp]) => {
-        const ring = add(new THREE.TorusGeometry(r, 0.006, 6, 64), 0x64748b); ring.rotation.x = Math.PI / 2;
-        return { p: add(new THREE.SphereGeometry(size, 16, 12), c), r, sp };
-      });
-      update = (t) => planets.forEach(({ p, r, sp }) => p.position.set(Math.cos(t * sp) * r, 0, Math.sin(t * sp) * r));
-    } else if (kind === 'earth') {
-      const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
-      x.fillStyle = '#2563eb'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#16a34a';
-      [[40, 40, 30, 22], [70, 85, 18, 26], [140, 45, 34, 20], [150, 80, 16, 22], [205, 60, 26, 18], [120, 120, 60, 8], [128, 6, 60, 8]].forEach(([a, b, w, h]) => { x.beginPath(); x.ellipse(a, b, w, h, 0.3, 0, Math.PI * 2); x.fill(); });
-      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.9, 32, 24), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) }));
-      g.add(globe);
-      const clouds = add(new THREE.SphereGeometry(0.95, 24, 18), 0xffffff, 0, 0, 0, { transparent: true, opacity: 0.25, depthWrite: false });
-      update = (t, dt) => { clouds.rotation.y += dt * 0.15; };
-      g.rotation.z = 0.4;
-    } else if (kind === 'magnet') {
-      add(new THREE.BoxGeometry(0.7, 0.3, 0.3), 0xdc2626, -0.35, 0, 0);
-      add(new THREE.BoxGeometry(0.7, 0.3, 0.3), 0x2563eb, 0.35, 0, 0);
-      [0.35, 0.55, 0.75].forEach((r) => {
-        [-1, 1].forEach((s) => { const arc = add(new THREE.TorusGeometry(r + 0.4, 0.012, 6, 48, Math.PI), 0x94a3b8, 0, 0, 0); arc.rotation.z = s > 0 ? 0 : Math.PI; arc.scale.y = 0.75; });
-      });
-    } else if (kind === 'wave') {
-      const pts = []; for (let x = -1.3; x <= 1.3001; x += 0.05) pts.push(new THREE.Vector3(x, Math.sin(x * 4) * 0.35, 0));
-      tube(pts, 0x7c3aed, 0.04);
-      const rider = add(new THREE.SphereGeometry(0.09, 16, 12), 0xf59e0b);
-      update = (t) => { const x = ((t * 0.5) % 2.6) - 1.3; rider.position.set(x, Math.sin(x * 4) * 0.35, 0); };
-    } else if (kind === 'ramp') {
-      const sh = new THREE.Shape(); sh.moveTo(-1.1, -0.6); sh.lineTo(1.1, -0.6); sh.lineTo(-1.1, 0.5); sh.lineTo(-1.1, -0.6);
-      const ramp = add(new THREE.ExtrudeGeometry(sh, { depth: 0.6, bevelEnabled: false }), 0xc08a4b, 0, 0, -0.3);
-      void ramp;
-      const ball = add(new THREE.SphereGeometry(0.14, 16, 12), 0xdc2626);
-      const slope = 1.1 / 2.2;
-      update = (t) => { const p = ((t * 0.35) % 1); const x = -1.0 + p * p * 2.0; ball.position.set(x, 0.5 - (x + 1.1) * slope + 0.14 - 0.05, 0); ball.rotation.z = -x * 6; };
-      g.rotation.y = 0.3;
-    } else if (kind === 'dna') {
-      for (let i = 0; i < 22; i += 1) {
-        const y = (i - 11) * 0.09; const a = i * 0.55;
-        const p1 = new THREE.Vector3(Math.cos(a) * 0.4, y, Math.sin(a) * 0.4);
-        const p2 = new THREE.Vector3(-Math.cos(a) * 0.4, y, -Math.sin(a) * 0.4);
-        add(new THREE.SphereGeometry(0.06, 10, 8), 0x2563eb, p1.x, p1.y, p1.z);
-        add(new THREE.SphereGeometry(0.06, 10, 8), 0xdb2777, p2.x, p2.y, p2.z);
-        const rung = add(new THREE.CylinderGeometry(0.018, 0.018, 0.8, 6), [0xf59e0b, 0x34d399][i % 2], 0, y, 0);
-        rung.rotation.set(0, -a, Math.PI / 2);
-      }
-    } else if (kind === 'tree') {
-      add(new THREE.CylinderGeometry(0.1, 0.16, 0.9, 12), 0x78350f, 0, -0.45, 0);
-      [[0, 0.25, 0, 0.5], [-0.3, 0.05, 0.1, 0.35], [0.3, 0.1, -0.1, 0.38], [0, 0.55, 0, 0.32]].forEach(([x, y, z, r]) => add(new THREE.IcosahedronGeometry(r, 1), 0x16a34a, x, y, z));
-      const sunBall = add(new THREE.SphereGeometry(0.15, 16, 12), 0xfacc15, 0.8, 0.8, 0, { emissive: 0xf59e0b, emissiveIntensity: 0.6 });
-      update = (t) => { sunBall.position.y = 0.8 + Math.sin(t) * 0.1; };
-    }
-    return { group: g, update, kind, sway: kind === 'line' || kind === 'parabola' };
-  }
-
-  // ---- the function a step is about -------------------------------------------------------
-  // Reads things like "f(x) = 2x + 3", "y = −x² + 4" or "g(x) = 3(x − 1)" in a step's
-  // text, with a tiny parser (no eval), so the 3D graph can show that exact function.
-  function parseFn(src) {
-    const s = String(src).replace(/[−–]/g, '-').replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/²/g, '^2').replace(/³/g, '^3').replace(/\s+/g, '').toLowerCase();
-    let i = 0;
-    const fail = () => { throw new Error('not a function'); };
-    function primary() {
-      const c = s[i];
-      if (c === 'x') { i += 1; return (x) => x; }
-      if (c === '(') { i += 1; const e = expr(); if (s[i] !== ')') fail(); i += 1; return e; }
-      const m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
-      if (!m) fail();
-      i += m[0].length; const v = Number(m[0]); return () => v;
-    }
-    function power() {
-      const b = primary();
-      if (s[i] !== '^') return b;
-      i += 1; const e = unary(); return (x) => Math.pow(b(x), e(x));
-    }
-    function unary() {
-      if (s[i] === '-') { i += 1; const u = unary(); return (x) => -u(x); }
-      if (s[i] === '+') { i += 1; return unary(); }
-      return power();
-    }
-    function term() {
-      let a = unary();
-      for (;;) {
-        const c = s[i];
-        if (c === '*' || c === '/') { i += 1; const b = unary(); const p = a; a = c === '*' ? (x) => p(x) * b(x) : (x) => p(x) / b(x); }
-        else if (c === 'x' || c === '(') { const b = power(); const p = a; a = (x) => p(x) * b(x); }   // 2x, 3(x+1)
-        else return a;
-      }
-    }
-    function expr() {
-      let a = term();
-      while (s[i] === '+' || s[i] === '-') { const c = s[i]; i += 1; const b = term(); const p = a; a = c === '+' ? (x) => p(x) + b(x) : (x) => p(x) - b(x); }
-      return a;
-    }
-    const f = expr();
-    if (i !== s.length) fail();
-    return f;
-  }
-  function mathOf(text) {
-    const m = /(\by|\b[fgh]\s*\(\s*x\s*\))\s*=\s*([0-9x+\-−–*×·/÷^²³().\s]+)/i.exec(String(text || ''));
-    if (!m) return null;
-    const rhs = m[2].replace(/[\s.+\-−–*×·/÷^(]+$/, '').trim();
-    if (!/x/i.test(rhs) || rhs.length > 40) return null;
-    let fn;
-    try { fn = parseFn(rhs); } catch (_) { return null; }
-    let finite = 0;
-    for (let x = -5; x <= 5; x += 1) if (Number.isFinite(fn(x))) finite += 1;
-    if (finite < 8) return null;
-    return { fn, label: `${m[1].replace(/\s+/g, '')} = ${rhs.replace(/\s+/g, ' ')}` };
-  }
-  // The function for where the lesson is now: this step's, or the latest one before it.
-  function mathNow() {
-    const L = T.lesson;
-    if (!L) return null;
-    if (T.answer) { const a = mathOf(T.answer.a); if (a) return a; }
-    const ck = checkInfo();
-    const texts = (st) => (st < 0 ? [L.hook] : st < nBeats() ? [L.beats[st] && L.beats[st].board, L.beats[st] && L.beats[st].say] : [ck && ck.q]);
-    for (let st = Math.min(T.step, nBeats()); st >= -1; st -= 1) {
-      for (const tx of texts(st)) { const m = mathOf(tx); if (m) return m; }
-    }
-    return null;
-  }
-
-  // A graph of one function: axes, a grid, the curve, where it crosses the y-axis,
-  // a dot that runs along it, and the function written above.
-  function buildGraphProp(THREE, mat, m) {
+  function buildModel(THREE, mat, spec) {
     const root = new THREE.Group();
-    const g = new THREE.Group(); g.position.y = 0.25; root.add(g);   // lifted clear of the pedestal
-    const add = (geo, color, x, y, z) => { const o = new THREE.Mesh(geo, mat(color)); o.position.set(x || 0, y || 0, z || 0); g.add(o); return o; };
-    const HALF = 1.1; const XMAX = 5;
-    const sx = HALF / XMAX;
-    let big = 0;
-    for (let x = -3; x <= 3; x += 0.5) { const v = Math.abs(m.fn(x)); if (Number.isFinite(v)) big = Math.max(big, v); }
-    const nice = [5, 10, 20, 25, 50, 100];
-    const YMAX = nice.find((n) => n >= big * 0.9) || 100;
-    const sy = HALF / YMAX;
-    const step = YMAX / 5;
-    add(new THREE.BoxGeometry(HALF * 2.2, 0.03, 0.03), 0x0f1e35);
-    add(new THREE.BoxGeometry(0.03, HALF * 2.2, 0.03), 0x0f1e35);
-    for (let k = -XMAX; k <= XMAX; k += 1) if (k) add(new THREE.BoxGeometry(0.01, HALF * 2, 0.01), 0xcbd5e1, k * sx, 0, -0.02);
-    for (let k = -5; k <= 5; k += 1) if (k) add(new THREE.BoxGeometry(HALF * 2, 0.01, 0.01), 0xcbd5e1, 0, k * step * sy, -0.02);
-    add(new THREE.PlaneGeometry(HALF * 2.1, HALF * 2.1), 0xffffff, 0, 0, -0.04);
-    // The curve, in pieces where it leaves the grid.
-    const inWin = (y) => Number.isFinite(y) && Math.abs(y) <= YMAX * 1.02;
-    let run = [];
-    const flush = () => {
-      if (run.length > 1) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(run), Math.max(8, run.length * 2), 0.04, 8, false), mat(0x2563eb)));
-      run = [];
-    };
-    for (let x = -XMAX; x <= XMAX + 1e-9; x += 0.1) {
-      const y = m.fn(x);
-      if (inWin(y)) run.push(new THREE.Vector3(x * sx, y * sy, 0.04)); else flush();
+    if (spec.type === 'welcome') {
+      const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8, 0), mat(0x7c3aed));
+      gem.add(new THREE.LineSegments(new THREE.EdgesGeometry(gem.geometry), new THREE.LineBasicMaterial({ color: 0xffffff })));
+      root.add(gem);
+      return { group: root, sway: false, update(t, dt) { gem.rotation.y += dt * 0.15; } };
     }
-    flush();
-    const y0 = m.fn(0);
-    if (inWin(y0)) add(new THREE.SphereGeometry(0.075, 16, 12), 0x16a34a, 0, y0 * sy, 0.06);
-    const dot = add(new THREE.SphereGeometry(0.09, 16, 12), 0xf59e0b, 0, 0, 0.07);
-    // The function, written above the graph.
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
-    const cx = c.getContext('2d');
-    if (cx) {
-      cx.fillStyle = '#ffffff'; if (cx.fillRect) cx.fillRect(0, 0, 512, 128);
-      cx.fillStyle = '#1d4ed8'; cx.font = '800 64px Inter, system-ui, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-      cx.fillText(m.label.replace(/\^2/g, '²').replace(/\^3/g, '³').replace(/\*/g, '·'), 256, 66);
-    }
-    const label = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
-    label.position.set(0, HALF + 0.38, 0); g.add(label);
-    const update = (t) => {
-      const x = Math.sin(t * 0.5) * XMAX * 0.9;
-      const y = m.fn(x);
-      dot.visible = inWin(y);
-      if (dot.visible) dot.position.set(x * sx, y * sy, 0.07);
-    };
-    return { group: root, update, kind: 'graph', sway: true };
+    const m = TMod.build(THREE, mat, spec);
+    m.group.position.y += 0.4; // lifted clear of the pedestal
+    root.add(m.group);
+    return { group: root, sway: m.sway, update: m.update };
   }
 
   // ---- drawing on the board ------------------------------------------------------------
@@ -1441,7 +1175,7 @@
     if (!AV) return;
     const locked = isStudent();
     const cur = curAv();
-    $('#avatarList').innerHTML = AV.LIST.map((a) => `<button type="button" class="th-av${a.id === cur.avatar ? ' is-on' : ''}" data-avatar="${esc(a.id)}" aria-pressed="${a.id === cur.avatar}"${locked ? ' disabled' : ''}>
+    $('#avatarList').innerHTML = AV.LIST.map((x) => AV.get(x.id)).map((a) => `<button type="button" class="th-av${a.id === cur.avatar ? ' is-on' : ''}" data-avatar="${esc(a.id)}" aria-pressed="${a.id === cur.avatar}"${locked ? ' disabled' : ''}>
       <span class="th-av-face" aria-hidden="true">${a.emoji}</span><b>${esc(a.name)}</b><small>${esc(a.blurb)}</small></button>`).join('');
     const own = AV.get(cur.avatar);
     const have = (lang) => !Owl.hasLang || !Owl.voiceInfo || !Owl.voiceInfo() || Owl.hasLang(lang);
@@ -1595,5 +1329,5 @@
   }
 
   // For tests.
-  window.__theater = { T, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, pickProp, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, follow };
+  window.__theater = { T, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, follow };
 })();

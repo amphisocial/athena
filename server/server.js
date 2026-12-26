@@ -2432,7 +2432,8 @@ app.get('/api/learning/topics', async (req, res) => {
     if (!data.strands.length) {
       return res.status(404).json({ error: 'No topics for that grade and subject.', ...data });
     }
-    res.json(data);
+    // Topic names in the student's language (English names kept as titleEn).
+    res.json(await i18n.localTopics(data, i18n.fromReq(req), tutorAI()));
   } catch (e) {
     console.error('learning topics failed:', e.message);
     res.status(500).json({ error: 'Could not load topics.' });
@@ -2939,6 +2940,8 @@ const tutorAI = () => {
   return (prompt) => { tutorCalls.push(Date.now()); return callProviderRaw(prompt); };
 };
 
+const i18n = require('./i18n');
+
 async function tutorTopic(id) {
   const t = await curriculum.getTopicContent(db, id);
   return t ? { id: t.id, title: t.title, grade: t.grade, subject: t.subject, strand: t.strand } : null;
@@ -2949,14 +2952,16 @@ app.post('/api/tutor/explain', async (req, res) => {
     const topic = await tutorTopic(req.body && req.body.topicId);
     if (!topic) return res.status(404).json({ error: 'Topic not found.' });
     const style = String((req.body && req.body.style) || 'normal');
+    const lang = i18n.fromReq(req);
     // Cached lessons cost nothing, so only count calls that may reach the AI.
-    const cachedKey = `${topic.id}|${['simpler', 'story'].includes(style) ? style : 'normal'}`;
+    const cachedKey = tutor.cacheKey(topic, ['simpler', 'story'].includes(style) ? style : 'normal', lang);
     if (!tutor._cache.has(cachedKey) && !tutorAllowed(req, TUTOR_EXPLAIN_PER_HOUR)) {
       return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
     }
-    const lesson = await tutor.explain(topic, { style, callAI: tutorAI() });
-    if (!lesson) return res.status(503).json({ error: "Athena can't explain this topic right now. Try again in a minute.", topic });
-    res.json({ topic, lesson });
+    const lesson = await tutor.explain(topic, { style, lang, callAI: tutorAI() });
+    const shown = await i18n.localTopic(topic, lang, tutorAI());
+    if (!lesson) return res.status(503).json({ error: "Athena can't explain this topic right now. Try again in a minute.", topic: shown });
+    res.json({ topic: shown, lesson });
   } catch (e) {
     console.error('tutor explain failed:', e.message);
     res.status(500).json({ error: 'Something went wrong. Try again.' });
@@ -2975,7 +2980,7 @@ app.post('/api/tutor/ask', async (req, res) => {
     if (!tutorAllowed(req, TUTOR_ASK_PER_HOUR)) {
       return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
     }
-    const answer = await tutor.ask(topic, question, { beat: String((req.body && req.body.beat) || ''), callAI });
+    const answer = await tutor.ask(topic, question, { beat: String((req.body && req.body.beat) || ''), lang: i18n.fromReq(req), callAI });
     if (!answer) return res.status(503).json({ error: "Athena couldn't answer that one. Try asking another way." });
     res.json({ answer });
   } catch (e) {
@@ -2999,12 +3004,14 @@ app.post('/api/practice/make', async (req, res) => {
     const found = await Promise.all(r.topicIds.map((tid) => curriculum.getTopicContent(db, tid)));
     const topics = found.filter(Boolean);
     if (!topics.length) return res.status(404).json({ error: 'Topic not found.' });
-    const key = `${topics.map((t) => t.id).sort().join(',')}|${r.kind}|${r.level}|${r.count}`;
+    const lang = i18n.fromReq(req);
+    const key = practice.cacheKey(topics, r, lang);
     if ((r.fresh || !practice._cache.has(key)) && !tutorAllowed(req, PRACTICE_PER_HOUR)) {
       return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
     }
     if (!hasAIKey()) return res.status(503).json({ error: "Athena can't make practice right now." });
-    const out = await practice.make(topics, r, { callAI: tutorAI() });
+    const out = await practice.make(topics, r, { callAI: tutorAI(), lang });
+    if (lang !== 'en' && out && Array.isArray(out.topics)) out.topics = await Promise.all(out.topics.map((t) => i18n.localTopic(t, lang, tutorAI())));
     res.json(out);
   } catch (e) {
     if (e.status) return res.status(e.status).json({ error: e.message });

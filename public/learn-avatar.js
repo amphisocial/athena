@@ -65,9 +65,12 @@
   // A voice style can ask for an accent (lang), a man's or woman's voice, and a pitch
   // and speed. The 3D theater sets one for each stage character.
   let style = null;   // { lang, prefer, gender, pitch, rate }
-  const FEMALE = /samantha|karen|moira|tessa|serena|fiona|victoria|allison|ava|susan|zira|aria|jenny|libby|sonia|natasha|veena|catherine|kate|female|hazel|heera|neerja|emily|joanna|salli|kimberly|nicky|martha|ellie/i;
-  const MALE = /daniel|alex\b|fred|rishi|oliver|arthur|gordon|\btom\b|aaron|\bmale|david|mark|guy|ryan|thomas|\blee\b|ravi|prabhat|james|william|liam|george|rocko|grandpa|reed|eddy/i;
-  const enVoices = () => (synth ? synth.getVoices().filter((v) => /^en(-|_|$)/i.test(v.lang)) : []);
+  const FEMALE = /samantha|karen|moira|tessa|serena|fiona|victoria|allison|ava|susan|zira|aria|jenny|libby|sonia|natasha|veena|catherine|kate|female|hazel|heera|neerja|emily|joanna|salli|kimberly|nicky|martha|ellie|paulina|m[oó]nica|marisol|sabina|helena|dalia|elvira|lucia|ximena|am[eé]lie|audrey|aur[eé]lie|denise|julie|hortense|marie|sylvie|chantal|virginie/i;
+  const MALE = /daniel|alex\b|fred|rishi|oliver|arthur|gordon|\btom\b|aaron|\bmale|david|mark|guy|ryan|thomas|\blee\b|ravi|prabhat|james|william|liam|george|rocko|grandpa|reed|eddy|jorge|juan|diego|ra[uú]l|pablo|[aá]lvaro|jos[eé]|henri|\bpaul\b|claude|nicolas|jacques|antoine|gerard|alain/i;
+  // Voices in the language the student picked on the first screen (English, Spanish or French).
+  const siteLang = () => (window.BoardsyI18n && window.BoardsyI18n.lang()) || 'en';
+  const siteSpeech = () => (window.BoardsyI18n && window.BoardsyI18n.speech()) || 'en-US';
+  const enVoices = () => (synth ? synth.getVoices().filter((v) => new RegExp('^' + siteLang() + '(-|_|$)', 'i').test(v.lang)) : []);
   const sameLang = (v, lang) => String(v.lang).replace('_', '-').toLowerCase() === String(lang).toLowerCase();
 
   function pickVoice() {
@@ -77,19 +80,23 @@
     if (style && style.lang) {
       let pool = vs.filter((v) => sameLang(v, style.lang));
       if (style.prefer) { const p = pool.filter((v) => style.prefer.test(v.name)); if (p.length) pool = p; }
-      if (!pool.length) pool = vs.filter((v) => /en-US/i.test(v.lang));
+      if (!pool.length) pool = vs.filter((v) => sameLang(v, siteSpeech()));
       if (!pool.length) pool = vs;
       const want = style.gender === 'm' ? MALE : style.gender === 'f' ? FEMALE : null;
       const byGender = want ? pool.filter((v) => want.test(v.name)) : [];
       const local = (list) => list.find((v) => v.localService) || list[0];
       return local(byGender.length ? byGender : pool);
     }
-    const prefer = ['Samantha', 'Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Karen', 'Moira', 'Tessa', 'Serena'];
+    const prefer = {
+      en: ['Samantha', 'Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Karen', 'Moira', 'Tessa', 'Serena'],
+      es: ['Paulina', 'Mónica', 'Monica', 'Google español de Estados Unidos', 'Google español', 'Microsoft Dalia', 'Microsoft Sabina', 'Microsoft Elvira', 'Microsoft Helena'],
+      fr: ['Amélie', 'Amelie', 'Audrey', 'Aurélie', 'Google français', 'Microsoft Denise', 'Microsoft Julie', 'Microsoft Hortense']
+    }[siteLang()] || [];
     for (const name of prefer) {
       const v = vs.find((x) => x.name.indexOf(name) === 0);
       if (v) return v;
     }
-    return vs.find((v) => /en-US/i.test(v.lang)) || vs[0];
+    return vs.find((v) => sameLang(v, siteSpeech())) || vs[0];
   }
   function setStyle(next) {
     style = next || null;
@@ -204,7 +211,7 @@
 
   function speak(text) {
     stop();
-    const line = String(text || '').trim();
+    const line = String((window.BoardsyI18n ? window.BoardsyI18n.tr(text) : text) || '').trim();
     if (!line) return Promise.resolve();
     return new Promise((resolve) => {
       current = { resolve, timer: null };
@@ -222,7 +229,7 @@
       const u = new SpeechSynthesisUtterance(line.replace(/√/g, ' square root of ').replace(/²/g, ' squared').replace(/³/g, ' cubed').replace(/−/g, ' minus '));
       if (!voice) voice = pickVoice();
       if (voice) u.voice = voice;
-      u.lang = (voice && voice.lang) || 'en-US';
+      u.lang = (voice && voice.lang) || siteSpeech();
       // With a man's character but only a woman's voice on the device (or the other way round), the pitch helps.
       let pitch = style && style.pitch ? style.pitch : 1.1;
       if (style && style.gender && voice) {

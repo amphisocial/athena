@@ -152,13 +152,16 @@ async function verify(items, topics, callAI) {
   return items.filter((it, k) => 'ABCDE'.indexOf(String(got[k] || '').trim().toUpperCase().charAt(0)) === it.answer);
 }
 
+const I18N = require('./i18n');
 const cache = new Map();
 const CACHE_MAX = 300;
+const cacheKey = (topics, req, lg) => `${topics.map((t) => t.id).sort().join(',')}|${req.kind}|${req.level}|${req.count}${lg && lg !== 'en' ? `|${lg}` : ''}`;
 
 // Returns { kind, level, title, items, topics } or throws with .status.
-async function make(topics, req, { callAI }) {
+async function make(topics, req, { callAI, lang = 'en' } = {}) {
   if (!topics.length) throw Object.assign(new Error('Pick a topic first.'), { status: 400 });
-  const key = `${topics.map((t) => t.id).sort().join(',')}|${req.kind}|${req.level}|${req.count}`;
+  const lg = I18N.norm(lang);
+  const key = cacheKey(topics, req, lg);
   if (!req.fresh && cache.has(key)) return { ...cache.get(key), cached: true };
   if (!callAI) throw Object.assign(new Error('Athena is busy right now. Try again in a minute.'), { status: 503 });
   let result = null;
@@ -169,7 +172,7 @@ async function make(topics, req, { callAI }) {
   let fallback = null;
   for (let attempt = 0; attempt < 2 && !result; attempt++) {
     // eslint-disable-next-line no-await-in-loop
-    const draft = normalize(safeJson(await callAI(buildPrompt(topics, req))), topics, req);
+    const draft = normalize(safeJson(await callAI(buildPrompt(topics, req) + I18N.instruction(lg))), topics, req);
     if (!draft || req.kind === 'flashcards') { result = draft; continue; }
     // eslint-disable-next-line no-await-in-loop
     const checked = await verify(draft.items, topics, callAI);
@@ -218,4 +221,4 @@ function toCards(kind, items) {
   });
 }
 
-module.exports = { KINDS, LEVELS, cleanRequest, buildPrompt, buildCheckPrompt, normalize, answerIndex, verify, make, toCards, toSlides, _cache: cache };
+module.exports = { KINDS, LEVELS, cacheKey, cleanRequest, buildPrompt, buildCheckPrompt, normalize, answerIndex, verify, make, toCards, toSlides, _cache: cache };

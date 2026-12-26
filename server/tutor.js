@@ -20,6 +20,8 @@
  * and then served for free until the process restarts.
  */
 const { detectKey, LIB } = require('./topic-examples');
+// The 3D models beside the board in the theater: the AI may name one per step.
+const Models = require('../public/theater-models.js');
 
 // ---- which live picture fits a topic ---------------------------------------
 // The client knows how to draw each of these; the AI is told what the student
@@ -91,11 +93,13 @@ Return ONLY JSON, exactly this shape:
 {
   "hook": "one curious sentence that makes them want to know more (max 20 words)",
   "beats": [
-    { "say": "what you say out loud (max 45 words)", "board": "a short line to show on the board, such as an equation or one key phrase (max 60 characters)" }
+    { "say": "what you say out loud (max 45 words)", "board": "a short line to show on the board, such as an equation or one key phrase (max 60 characters)", "model": { "type": "..." } }
   ],
   ${visual ? '"tryIt": "one sentence telling them what to drag and what to watch for (max 25 words)",\n  ' : ''}"check": { "q": "one question that shows whether they understood (max 25 words)", "choices": ["3 or 4 short answer choices"], "answer": 0, "why": "one sentence on why that answer is right (max 30 words)" }
 }
-Use 3 to 5 beats. "answer" is the 0-based index of the correct choice.`;
+Use 3 to 5 beats. "answer" is the 0-based index of the correct choice.
+
+${Models.PROMPT}`;
 }
 
 function safeJson(text) {
@@ -110,7 +114,13 @@ function safeJson(text) {
 function normalizeLesson(raw, topic) {
   if (!raw || typeof raw !== 'object') return null;
   const beats = (Array.isArray(raw.beats) ? raw.beats : [])
-    .map((b) => ({ say: clip(plain(b && b.say), 320), board: clip(plain(b && b.board), 80) }))
+    .map((b) => {
+      const beat = { say: clip(plain(b && b.say), 320), board: clip(plain(b && b.board), 80) };
+      // A model the AI asked for is kept only if it is a real one and fits what this step says.
+      const model = b && b.model ? Models.sanitize(b.model) : null;
+      if (model && Models.relevant(model, `${beat.board} ${beat.say} ${topic.title || ''} ${topic.strand || ''}`)) beat.model = model;
+      return beat;
+    })
     .filter((b) => b.say.length >= 8)
     .slice(0, 6);
   if (beats.length < 2) return null;
@@ -188,7 +198,9 @@ Return ONLY JSON: { "answer": "your spoken answer" }`;
 }
 
 // ---- cache + public API ------------------------------------------------------
-const cache = new Map(); // `${topicId}|${style}` -> lesson
+const I18N = require('./i18n');
+const cache = new Map(); // `${topicId}|${style}` (plus `|es` or `|fr`) -> lesson
+const cacheKey = (topic, st, lg) => `${topic.id || topic.title}|${st}${lg && lg !== 'en' ? `|${lg}` : ''}`;
 const CACHE_MAX = 2000;
 
 function remember(k, v) {
@@ -197,37 +209,46 @@ function remember(k, v) {
 }
 
 // topic: { id, title, grade, subject, strand }
-async function explain(topic, { style = 'normal', callAI } = {}) {
+async function explain(topic, { style = 'normal', lang = 'en', callAI } = {}) {
   if (!topic || !topic.title) throw new Error('Unknown topic.');
   const st = STYLES[style] ? style : 'normal';
-  const k = `${topic.id || topic.title}|${st}`;
+  const lg = I18N.norm(lang);
+  const k = cacheKey(topic, st, lg);
   if (cache.has(k)) return { ...cache.get(k), cached: true };
 
   let lesson = null;
   if (typeof callAI === 'function') {
     try {
-      lesson = normalizeLesson(safeJson(await callAI(buildPrompt(topic, st))), topic);
+      lesson = normalizeLesson(safeJson(await callAI(buildPrompt(topic, st) + I18N.instruction(lg))), topic);
+      if (lesson && lg !== 'en') lesson.lang = lg;
     } catch (e) {
       console.warn(`[tutor] AI explain failed for ${topic.id || topic.title}: ${e.message}`);
     }
   }
-  if (!lesson) lesson = fallbackLesson(topic, st);
+  if (!lesson) {
+    // The hand-written library is in English; it is translated when the student reads another language.
+    lesson = fallbackLesson(topic, st);
+    if (lesson && lg !== 'en') {
+      lesson = await I18N.translateLesson(lesson, lg, callAI);
+      if (lesson.lang !== lg) return { ...lesson, cached: false };   // still English: don't keep it for this language
+    }
+  }
   if (!lesson) return null;
   remember(k, lesson);
   return { ...lesson, cached: false };
 }
 
-async function ask(topic, question, { beat = '', callAI } = {}) {
+async function ask(topic, question, { beat = '', lang = 'en', callAI } = {}) {
   const q = clip(question, 300);
   if (!q) throw new Error('Ask a question first.');
   if (typeof callAI !== 'function') return null;
-  const reply = await callAI(buildAskPrompt(topic, q, beat));
+  const reply = await callAI(buildAskPrompt(topic, q, beat) + I18N.instruction(lang));
   const parsed = safeJson(reply);
   const text = plain(parsed && typeof parsed.answer === 'string' ? parsed.answer : (parsed ? '' : reply));
   return clip(text, 600) || null;
 }
 
 module.exports = {
-  explain, ask, visualFor, normalizeLesson, fallbackLesson, buildPrompt, safeJson,
+  explain, ask, visualFor, normalizeLesson, fallbackLesson, buildPrompt, buildAskPrompt, safeJson, cacheKey,
   _cache: cache
 };
