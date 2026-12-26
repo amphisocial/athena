@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/world.css?v=zoom1" />
+  <link rel="stylesheet" href="/world.css?v=look1" />
   <script src="/i18n.js?v=ap1"></script>
 </head>
 <body data-page="world">
@@ -24,6 +24,7 @@
       <nav class="wd-crumbs" id="crumbs" aria-label="Where you are"></nav>
       <a class="wd-chip" href="/theater" data-theater-link aria-label="3D theater: watch Athena explain on a big stage">🎭<span class="wd-lbl"> Theater</span></a>
       <button class="wd-chip" type="button" id="doorsBtn" aria-haspopup="dialog">🚪<span class="wd-lbl"> Doors</span></button>
+      <button class="wd-chip" type="button" id="lookBtn" aria-haspopup="dialog">🧒<span class="wd-lbl"> My look</span></button>
     </header>
 
     <div class="wd-say" id="say" aria-live="polite">
@@ -60,6 +61,14 @@
     <div class="wd-doorlist" id="doorList"></div>
   </dialog>
 
+  <!-- How you look as you walk the halls, and in your seat in a live class. -->
+  <dialog class="wd-sheet" id="lookSheet" aria-labelledby="lookTitle">
+    <div class="wd-sheet-head"><h2 id="lookTitle">Pick your look</h2><button type="button" class="wd-x" data-close aria-label="Close">✕</button></div>
+    <div id="lookList"></div>
+    <p class="wd-small">You'll see yourself walking the halls. Your classmates see this look in a live class.</p>
+    <button type="button" class="wd-btn" data-close>Done</button>
+  </dialog>
+
   <!-- A topic door opens this: the same choices as the simple view. -->
   <dialog class="wd-sheet" id="topicSheet" aria-labelledby="topicTitle">
     <div class="wd-sheet-head"><div><p class="wd-kicker" id="topicKicker"></p><h2 id="topicTitle"></h2></div><button type="button" class="wd-x" data-close aria-label="Close">✕</button></div>
@@ -76,11 +85,11 @@
   <script src="/vendor/GLTFLoader.r128.js"></script>
   <script src="/vendor/meshopt_decoder.r128.js"></script>
   <script src="/vendor/SkeletonUtils.r128.js"></script>
-  <script src="/people3d.js?v=p2"></script>
-  <script src="/theater-avatars.js?v=people2"></script>
+  <script src="/people3d.js?v=p3"></script>
+  <script src="/theater-avatars.js?v=look1"></script>
   <script src="/zoom3d.js?v=z1"></script>
   <script src="/subjects.js?v=ap1"></script>
-  <script src="/world.js?v=ap1"></script>
+  <script src="/world.js?v=look1"></script>
   <script src="/theater-link.js?v=theater1" defer></script>
 </body>
 </html>

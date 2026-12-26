@@ -17,7 +17,7 @@
  * Student -> server: { type:'hand', text }   { type:'react', emoji }
  * Server -> all:     { type:'sync', role, code, topic, state, strokes, count, seats, seat }
  *                    { type:'state', ... } { type:'stroke', ... } { type:'clear', beat }
- *                    { type:'presence', count, seats, roster? }   (roster to host only)
+ *                    { type:'presence', count, seats, looks, roster? }   (roster to host only; looks: seat -> look id)
  *                    { type:'react', emoji } { type:'ended' } { type:'kicked' }
  * Server -> host:    { type:'hand', id, name, text }
  */
@@ -63,13 +63,16 @@ function attachTheaterWebSocket(httpServer, deps) {
   const toStudents = (room, obj) => room.students.forEach((c) => send(c.ws, obj));
   const toAll = (room, obj) => { if (room.host) send(room.host.ws, obj); toStudents(room, obj); };
   const seatsOf = (room) => [...room.students.values()].map((c) => c.seat);
+  // Each student's look ('kid-1' to 'kid-5'), by seat, so everyone sees them as they picked.
+  const LOOK_RE = /^kid-[1-5]$/;
+  const looksOf = (room) => { const o = {}; room.students.forEach((c) => { if (c.look) o[c.seat] = c.look; }); return o; };
 
   function presence(room) {
     const count = room.students.size;
     const seats = seatsOf(room);
-    toStudents(room, { type: 'presence', count, seats, host: Boolean(room.host) });
+    toStudents(room, { type: 'presence', count, seats, looks: looksOf(room), host: Boolean(room.host) });
     if (room.host) {
-      send(room.host.ws, { type: 'presence', count, seats, host: true, roster: [...room.students.values()].map((c) => ({ id: c.id, name: c.name, seat: c.seat })) });
+      send(room.host.ws, { type: 'presence', count, seats, looks: looksOf(room), host: true, roster: [...room.students.values()].map((c) => ({ id: c.id, name: c.name, seat: c.seat })) });
     }
   }
 
@@ -133,7 +136,7 @@ function attachTheaterWebSocket(httpServer, deps) {
         }
         me = { ws, isHost: true };
         room.host = me;
-        send(ws, { type: 'sync', role: 'host', code: room.code, token: room.hostToken, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room) });
+        send(ws, { type: 'sync', role: 'host', code: room.code, token: room.hostToken, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), looks: looksOf(room) });
         presence(room);
       } else {
         const code = String(q.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -143,9 +146,10 @@ function attachTheaterWebSocket(httpServer, deps) {
         const name = cleanName(q.get('name'));
         if (!name) { ws.close(4002, 'Type your name first'); return; }
         if (room.removed && room.removed.has(name.toLowerCase())) { ws.close(4008, 'Removed by the teacher'); return; }
-        me = { ws, isHost: false, id: `s${room.nextId++}`, name, seat: firstFreeSeat(room), lastHand: 0, lastReact: 0 };
+        const look = LOOK_RE.test(String(q.get('look') || '')) ? String(q.get('look')) : '';
+        me = { ws, isHost: false, id: `s${room.nextId++}`, name, look, seat: firstFreeSeat(room), lastHand: 0, lastReact: 0 };
         room.students.set(me.id, me);
-        send(ws, { type: 'sync', role: 'student', code: room.code, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), seat: me.seat });
+        send(ws, { type: 'sync', role: 'student', code: room.code, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), looks: looksOf(room), seat: me.seat });
         presence(room);
       }
     } catch (e) {

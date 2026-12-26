@@ -10,6 +10,8 @@ Changes made for Boardsy: textures resized and recompressed, bone names shortene
 meshes quantized and compressed with Meshopt. The costume pieces (capes, crown,
 tiara, shoulder guards, goggles, earpiece and wrist gadget) are our own and are drawn
 in code (public/people3d.js). The hero and villain characters are original to Boardsy.
+The new colors on kid-3 and kid-5 are Boardsy's own (scripts/recolor-kid.py), and so
+are the skirts, which are drawn in code. The pictures in looks/ are renders of these files.
 
 | File | Built from (Assets/Avatars/...) |
 |---|---|
@@ -22,8 +24,9 @@ in code (public/people3d.js). The hero and villain characters are original to Bo
 | villain-m.glb | Adults/Male_Adult_03 |
 | kid-1.glb | Children/Female_Child_01 |
 | kid-2.glb | Children/Male_Child_01 |
-| kid-3.glb | Children/Female_Child_02 |
+| kid-3.glb | Children/Female_Child_01, recolored: white top, plaid skirt, navy tights, brown hair |
 | kid-4.glb | Children/Male_Child_02 |
+| kid-5.glb | Children/Female_Child_01, recolored: teal top, denim skirt, black tights, black hair, darker skin |
 
 To rebuild a file, see scripts/build-avatar.mjs.
 
