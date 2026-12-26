@@ -5,6 +5,7 @@
 // server's callProviderRaw behind the tutor budget); everything it returns is
 // checked and trimmed here so the pages only ever see well-formed items.
 
+const Subjects = require('../public/subjects.js');
 const KINDS = ['flashcards', 'questions', 'word', 'test'];
 const LEVELS = ['easy', 'medium', 'hard', 'mixed'];
 const MAX_TOPICS = 12;
@@ -32,9 +33,9 @@ const LEVEL_WORDS = {
 };
 
 // What makes a Hard item feel like the SAT, by subject.
-function satStyle(subject) {
+function satStyle(subject, strand) {
   const common = ' Every wrong choice must be the answer a student gets from a real mistake: a skipped step, the wrong operation, or answering a different question than the one asked. No trick wording, and nothing beyond this grade.';
-  if (subject === 'math') {
+  if (Subjects.family(subject, strand) === 'math') {
     return ' SAT style for math: give context to read carefully (a short real situation, or a small table of values written in the text). It takes two or three linked steps and one idea to notice, not long arithmetic. Sometimes ask for something the student has to reason toward, like an expression, "which of these must be true", or the value of a combination such as x + y. Use the numbers the topic is about (fractions, decimals, negatives).' + common;
   }
   return ' SAT style for this subject: give a short passage, an experiment or a small data table written in the text, and ask which conclusion, claim or reason it best supports, or what would happen next. The student has to use the evidence given, not just recall a fact.' + common;
@@ -44,11 +45,15 @@ function buildPrompt(topics, req) {
   const t0 = topics[0];
   const list = topics.map((t) => `- ${t.title} (${t.strand})`).join('\n');
   const background = topics.length === 1 && t0.content ? `\nTeacher notes for this topic (use for accuracy, do not copy):\n${clip(t0.content, 2500)}\n` : '';
-  const who = `${gradeText(t0.grade)} ${t0.subject} students`;
+  const who = `${gradeText(t0.grade)} ${Subjects.describe(t0.subject, t0.strand)} students`;
   const head = `You write practice for ${who}.\nTopic${topics.length > 1 ? 's' : ''}:\n${list}\n${background}`;
   const n = req.count;
   const levelRule = req.level === 'mixed' ? '' : ` Every item must be ${req.level.toUpperCase()}: set "level" to "${req.level}" on each, and do not slip in easier items.`;
-  const sat = req.level === 'hard' || req.level === 'mixed' ? satStyle(t0.subject) : '';
+  // AP courses: hard means like the course's own exam, not the SAT.
+  const ap = t0.subject === 'ap';
+  const levelWords = ap ? LEVEL_WORDS[req.level].replace(/SAT/g, `${t0.strand} exam`).replace('using only what this grade has learned', 'covering only this unit') : LEVEL_WORDS[req.level];
+  const sat = req.level === 'hard' || req.level === 'mixed'
+    ? (ap ? satStyle(t0.subject, t0.strand).replace(/SAT style/g, `${t0.strand} exam style`).replace('nothing beyond this grade', 'nothing beyond this course') : satStyle(t0.subject, t0.strand)) : '';
   const qWords = req.level === 'hard' ? 80 : 40;
   const wWords = req.level === 'hard' ? 90 : 60;
   const focus = ' Each item must practise the topic as it is named (if the topic says fractions, use fractions), not an easier skill from an earlier grade.';
@@ -60,13 +65,13 @@ Return JSON only: {"title": "short set title", "items": [{"front": "...", "back"
   }
   if (req.kind === 'word') {
     return `${head}
-Write ${n} word problems set in real life a ${who.replace(' students', '')} student knows (school, sports, shopping, cooking, travel, games). ${LEVEL_WORDS[req.level]}${levelRule}${sat}${focus}
+Write ${n} word problems set in real life a ${who.replace(' students', '')} student knows (school, sports, shopping, cooking, travel, games). ${levelWords}${levelRule}${sat}${focus}
 For each problem, first work it out yourself in 2 to 5 short steps, then write 4 answer choices: the correct result and three wrong results from common mistakes. The last step must state the correct result, and "answer" must be copied exactly from that choice.
 
 Return JSON only: {"title": "short set title", "items": [{"q": "the problem (max ${wWords} words)", "steps": ["step 1", "step 2"], "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "why": "one sentence on the key idea", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
   }
   return `${head}
-Write ${n} multiple-choice questions. ${LEVEL_WORDS[req.level]}${levelRule}${sat}${focus}${topics.length > 1 ? ' Spread the questions across the topics.' : ''}
+Write ${n} multiple-choice questions. ${levelWords}${levelRule}${sat}${focus}${topics.length > 1 ? ' Spread the questions across the topics.' : ''}
 For each question, first work out the correct answer yourself, then write 4 choices: the correct one and three wrong ones from mistakes students really make. "answer" must be copied exactly from the correct choice.
 
 Return JSON only: {"title": "short set title", "items": [{"q": "the question (max ${qWords} words)", "why": "one sentence on why the answer is right", "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
@@ -137,7 +142,7 @@ function normalize(payload, topics, req) {
 function buildCheckPrompt(items, topics) {
   const t0 = topics[0] || {};
   const list = items.map((it, k) => `${k + 1}. ${it.q}\n${it.choices.map((c, j) => `   ${'ABCDE'[j]}. ${c}`).join('\n')}`).join('\n');
-  return `You are checking a ${gradeText(t0.grade)} ${t0.subject || ''} answer key. Solve each problem carefully on your own, then pick the one correct choice. If no choice is correct, or more than one is, answer "X".
+  return `You are checking a ${gradeText(t0.grade)} ${Subjects.describe(t0.subject, t0.strand)} answer key. Solve each problem carefully on your own, then pick the one correct choice. If no choice is correct, or more than one is, answer "X".
 
 ${list}
 

@@ -14,7 +14,13 @@
   const C = window.AppCommon;
   const { $, escapeHtml, api } = C;
 
-  const SUBJECT_LABEL = { math: 'Math', science: 'Science' };
+  // Grades 5 to 9: Math and Science. Grades 10 to 12: Math, Physics,
+  // Chemistry, Biology and AP courses (see subjects.js).
+  const SUBJ = window.BoardsySubjects;
+  const SUBJECT_LABEL = new Proxy({}, { get: (_, k) => SUBJ.label(k) });
+  // Colour class for a subject's cards and chips: the science ones share green.
+  const tone = (s) => (SUBJ.family(s) === 'science' ? 'science' : 'math');
+  const EMOJI = { math: '📐', science: '🔬', physics: '🧲', chemistry: '⚗️', biology: '🧬', ap: '🎓' };
   const GRADES = [5, 6, 7, 8, 9, 10, 11, 12];
 
   // Templates the no-login sandbox can auto-seed onto a live board (see
@@ -34,7 +40,8 @@
     const g = Number(p.get('grade'));
     const s = p.get('subject');
     selectedGrade = GRADES.includes(g) ? g : null;
-    selectedSubject = (s === 'math' || s === 'science') ? s : null;
+    selectedSubject = SUBJ.ALL.includes(s) ? s : null;
+    if (selectedGrade && selectedSubject) selectedSubject = SUBJ.normalize(selectedSubject, selectedGrade);
   }
 
   function pushUrl(replace) {
@@ -53,7 +60,7 @@
     count: $('#lrnCount'), select: $('#lrnSelect'), selectGrades: $('#selectGrades'),
     topics: $('#lrnTopics'), status: $('#lrnStatus'), title: $('#lrnTitle'), lede: $('#lrnLede'),
     crumbTail: $('#crumbTail'), crumbLearning: $('#crumbLearning'),
-    selMathMeta: $('#selMathMeta'), selScienceMeta: $('#selScienceMeta'), lselHint: $('#lselHint')
+    selectSubjects: $('#selectSubjects'), lselHint: $('#lselHint')
   };
 
   const show = (node, on) => { if (node) node.hidden = !on; };
@@ -68,8 +75,8 @@
       b.addEventListener('click', () => setGrade(Number(b.dataset.grade))));
 
     // Subject chips
-    el.subjectChips.innerHTML = ['math', 'science'].map((s) =>
-      `<button class="lf-chip subj ${s}${s === selectedSubject ? ' on ' + s : ''}" data-subject="${s}">${SUBJECT_LABEL[s]}</button>`
+    el.subjectChips.innerHTML = SUBJ.forGrade(selectedGrade).map((s) =>
+      `<button class="lf-chip subj ${tone(s)}${s === selectedSubject ? ' on ' + tone(s) : ''}" data-subject="${s}">${SUBJECT_LABEL[s]}</button>`
     ).join('');
     el.subjectChips.querySelectorAll('.lf-chip').forEach((b) =>
       b.addEventListener('click', () => setSubject(b.dataset.subject)));
@@ -77,6 +84,7 @@
 
   function setGrade(g) {
     selectedGrade = g;
+    if (selectedSubject) selectedSubject = SUBJ.normalize(selectedSubject, g);
     pushUrl(false);
     route();
   }
@@ -105,8 +113,12 @@
       if (!sub || !sub.topics) return 'Coming soon';
       return `${sub.topics} topics · ${sub.strands} strands`;
     };
-    el.selMathMeta.textContent = metaFor('math');
-    el.selScienceMeta.textContent = metaFor('science');
+    el.selectSubjects.innerHTML = SUBJ.forGrade(selectedGrade).map((s) => `
+      <button class="lsel-subject ${tone(s)} ${s}" data-subject="${s}">
+        <span class="lsel-emoji" aria-hidden="true">${EMOJI[s] || '📘'}</span>
+        <span class="lsel-sub-name">${escapeHtml(SUBJECT_LABEL[s])}</span>
+        <span class="lsel-sub-meta">${escapeHtml(metaFor(s))}</span>
+      </button>`).join('');
 
     el.select.querySelectorAll('.lsel-subject').forEach((btn) => {
       const subject = btn.dataset.subject;
@@ -117,7 +129,7 @@
     });
 
     el.lselHint.textContent = selectedGrade
-      ? `Grade ${selectedGrade} selected — now choose Math or Science.`
+      ? `Grade ${selectedGrade} selected — now choose a subject.`
       : 'Pick a grade above, then a subject.';
   }
 
@@ -185,7 +197,7 @@
   function renderTopics(data) {
     const subject = data.subject;
     const grade = data.grade;
-    const cls = subject === 'science' ? ' science' : '';
+    const cls = tone(subject) === 'science' ? ' science' : '';
     el.topics.innerHTML = data.strands.map((strand) => `
       <div class="lrn-strand${cls}">
         <div class="lrn-strand-head">
@@ -234,14 +246,16 @@
     // Header + breadcrumb reflect the current selection.
     if (bothChosen) {
       el.title.textContent = `Grade ${selectedGrade} ${SUBJECT_LABEL[selectedSubject]}`;
-      el.lede.textContent = `Every grade-${selectedGrade} ${SUBJECT_LABEL[selectedSubject].toLowerCase()} topic, grouped by strand. Open any topic on a live whiteboard.`;
+      el.lede.textContent = selectedSubject === 'ap'
+        ? `AP courses for grade ${selectedGrade}, each with its units. Open any unit on a live whiteboard. AP is a trademark of the College Board, which isn't connected with Boardsy.`
+        : `Every grade-${selectedGrade} ${SUBJECT_LABEL[selectedSubject].toLowerCase()} topic, grouped by strand. Open any topic on a live whiteboard.`;
       el.crumbTail.innerHTML = ` <span class="crumb-sep">/</span> <span class="crumb-cur">Grade ${selectedGrade} ${escapeHtml(SUBJECT_LABEL[selectedSubject])}</span>`;
       el.count.textContent = '';
       show(el.filters, true);
       loadTopics();
     } else {
       el.title.textContent = 'Pick a grade and subject';
-      el.lede.innerHTML = 'Every Math &amp; Science topic, grades 5&ndash;12, organized by strand. Choose a grade and a subject to begin &mdash; then jump between them anytime from the bar up top.';
+      el.lede.innerHTML = 'Math and Science for grades 5&ndash;9, and Math, Physics, Chemistry, Biology and AP courses for grades 10&ndash;12, organized by strand. Choose a grade and a subject to begin &mdash; then jump between them anytime from the bar up top.';
       el.crumbTail.innerHTML = '';
       // The filter bar is useful even here once a grade is picked, but keep the
       // full selection cards as the primary affordance until both are chosen.
@@ -270,7 +284,7 @@
     try {
       overview = await api('/api/learning/overview');
     } catch (_) {
-      overview = { grades: GRADES.map((g) => ({ grade: g, subjects: [{ subject: 'math', topics: 0, strands: 0 }, { subject: 'science', topics: 0, strands: 0 }] })) };
+      overview = { grades: GRADES.map((g) => ({ grade: g, subjects: SUBJ.forGrade(g).map((subject) => ({ subject, topics: 0, strands: 0 })) })) };
     }
     // Normalise the URL (drops junk params) without adding a history entry.
     pushUrl(true);

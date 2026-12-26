@@ -21,7 +21,12 @@
   const KEY = 'boardsy.start.v1';
   const LEARN_KEY = 'athena.learn.v1';
   const GRADES = [5, 6, 7, 8, 9, 10, 11, 12];
-  const SUBJECTS = [{ id: 'math', label: 'Math', color: 0x2563eb }, { id: 'science', label: 'Science', color: 0x16a34a }];
+  // Grades 5 to 9: Math and Science. Grades 10 to 12: Math, Physics,
+  // Chemistry, Biology and AP courses (see subjects.js).
+  const SUBJ = window.BoardsySubjects;
+  const SUBJECT_COLORS = { math: 0x2563eb, science: 0x16a34a, physics: 0x7c3aed, chemistry: 0xea580c, biology: 0x16a34a, ap: 0xb91c1c };
+  const SUBJECTS = SUBJ.ALL.map((id) => ({ id, label: SUBJ.label(id), color: SUBJECT_COLORS[id] || 0x64748b }));
+  const subjectsFor = (g) => SUBJ.forGrade(g).map((id) => SUBJECTS.find((x) => x.id === id));
   const DOOR_COLORS = [0xef4444, 0xf59e0b, 0x10b981, 0x3b82f6, 0x8b5cf6, 0xec4899, 0x14b8a6, 0xf97316];
   const W = 6;            // hallway width
   const GAP = 4.2;        // distance between doors on one side
@@ -217,12 +222,13 @@
       };
     }
     if (where.grade) {
-      const pref = saved.subject === 'science' ? 1 : 0;
+      const list = subjectsFor(where.grade);
+      const pref = Math.max(0, list.findIndex((x) => x.id === SUBJ.normalize(saved.subject, where.grade)));
       return {
         title: `Grade ${where.grade}`, sub: 'Pick a subject',
         back: { label: 'Main hall', to: {} },
-        doors: SUBJECTS.map((s) => ({ label: s.label, sub: `Grade ${where.grade}`, color: s.color, to: { grade: where.grade, subject: s.id } })),
-        say: 'Math or Science? Walk through a door.',
+        doors: list.map((s) => ({ label: s.label, sub: `Grade ${where.grade}`, color: s.color, to: { grade: where.grade, subject: s.id } })),
+        say: list.length > 2 ? 'Math, physics, chemistry, biology or an AP course? Walk through a door.' : 'Math or Science? Walk through a door.',
         suggest: pref
       };
     }
@@ -624,11 +630,12 @@
   (async function start() {
     const q = new URLSearchParams(location.hash.slice(1));
     const g = Number(q.get('grade'));
-    const s = q.get('subject');
+    const s0 = q.get('subject');
+    const s = s0 && GRADES.includes(g) ? SUBJ.normalize(s0, g) : s0;
     const si = q.get('strandIndex');
     if (GRADES.includes(g)) {
       where = { grade: g };
-      if (SUBJECTS.some((x) => x.id === s)) {
+      if (SUBJ.forGrade(g).includes(s)) {
         try { strands = await getStrands(g, s); } catch (_) { strands = null; }
         if (strands && strands.length) {
           where.subject = s;

@@ -1190,14 +1190,23 @@
   function closeSheet(id) { const d = $(id); if (d.open) d.close(); }
 
   let pickGrade = Number(profile.grade) || null;
-  let pickSubject = profile.subject === 'science' ? 'science' : 'math';
+  // Grades 10 to 12 have physics, chemistry, biology and AP courses in place of science.
+  const SUBJ = window.BoardsySubjects;
+  let pickSubject = profile.subject || 'math';
+  // Opening the sheet starts from the topic on stage; changing the grade or
+  // subject inside the sheet then keeps what was tapped.
+  function openTopicsFresh() {
+    if (T.topic && T.topic.grade) pickGrade = Number(T.topic.grade);
+    if (T.topic && T.topic.subject) pickSubject = T.topic.subject;
+    return openTopics();
+  }
   async function openTopics() {
     if (live) return;
-    if (T.topic && T.topic.grade) pickGrade = Number(T.topic.grade);
-    if (T.topic && T.topic.subject) pickSubject = T.topic.subject === 'science' ? 'science' : 'math';
     pickGrade = pickGrade || 7;
+    pickSubject = SUBJ.normalize(pickSubject, pickGrade);
     $('#gradeSel').innerHTML = [5, 6, 7, 8, 9, 10, 11, 12].map((g) => `<option value="${g}"${g === pickGrade ? ' selected' : ''}>${g}</option>`).join('');
-    $$('#topicSheet .th-seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.subject === pickSubject)));
+    $('#topicSheet .th-seg').innerHTML = SUBJ.forGrade(pickGrade).map((x) =>
+      `<button type="button" role="tab" data-subject="${x}" aria-selected="${x === pickSubject}">${esc(SUBJ.label(x))}</button>`).join('');
     openSheet('#topicSheet');
     const box = $('#topicList');
     box.innerHTML = '<p class="th-small">Loading topics…</p>';
@@ -1207,7 +1216,7 @@
       const d = await r.json();
       const strands = d.strands || [];
       box.innerHTML = strands.length ? strands.map((s) => `<h4>${esc(s.strand)}</h4>${s.topics.map((t) => `<button type="button" data-topic="${esc(t.id)}">${esc(t.title)}</button>`).join('')}`).join('')
-        : `<p class="th-small">No ${esc(pickSubject)} topics for grade ${pickGrade} yet.</p>`;
+        : `<p class="th-small">No ${esc(SUBJ.describe(pickSubject))} topics for grade ${pickGrade} yet.</p>`;
     } catch (_) { box.innerHTML = '<p class="th-small">Topics didn\'t load. Check your connection and try again.</p>'; }
   }
 
@@ -1264,7 +1273,7 @@
     $('#nextBtn').addEventListener('click', next);
     $('#choiceRow').addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) pickChoice(Number(b.dataset.pick)); });
     $('#againBtn').addEventListener('click', restart);
-    $('#newTopicBtn').addEventListener('click', openTopics);
+    $('#newTopicBtn').addEventListener('click', openTopicsFresh);
     $('#avatarBtn').addEventListener('click', openAvatars);
     $('#avatarList').addEventListener('click', (e) => { const b = e.target.closest('[data-avatar]'); if (b) chooseAvatar(b.dataset.avatar, true); });
     $('#accentSel').addEventListener('change', () => { mine.accent = $('#accentSel').value; saveAvatar(); applyAvatar(); hello(); });
@@ -1291,9 +1300,9 @@
       if (to === 'teacher') send({ type: 'hand', text: q });
       else askAthena(q);
     });
-    $('#topicsBtn').addEventListener('click', openTopics);
+    $('#topicsBtn').addEventListener('click', openTopicsFresh);
     $('#gradeSel').addEventListener('change', () => { pickGrade = Number($('#gradeSel').value); openTopics(); });
-    $$('#topicSheet .th-seg button').forEach((b) => b.addEventListener('click', () => { pickSubject = b.dataset.subject; openTopics(); }));
+    $('#topicSheet .th-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-subject]'); if (!b) return; pickSubject = b.dataset.subject; openTopics(); });
     $('#topicList').addEventListener('click', (e) => { const b = e.target.closest('[data-topic]'); if (b) chooseTopic(b.dataset.topic); });
     $('#liveBtn').addEventListener('click', () => { paintLive(); openSheet('#liveSheet'); });
     $('#liveGo').addEventListener('click', () => startHost(null));

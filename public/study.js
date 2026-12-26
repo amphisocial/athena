@@ -146,8 +146,9 @@
     try {
       const data = await api(`/api/public/lesson/${encodeURIComponent(setId)}`);
       const set = data.set;
-      const subj = set.subject === 'math' ? '<span class="subj-badge math">Math</span>'
-        : set.subject === 'science' ? '<span class="subj-badge science">Science</span>' : '';
+      const SUBJ_NAMES = { math: 'Math', science: 'Science', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', ap: 'AP' };
+      const subj = SUBJ_NAMES[set.subject]
+        ? `<span class="subj-badge ${set.subject === 'math' || set.subject === 'ap' ? 'math' : 'science'}">${SUBJ_NAMES[set.subject]}</span>` : '';
       $('#studyHead').innerHTML = `
         <span class="eyebrow">Public lesson</span>
         <h1>${esc(set.title)} ${subj}</h1>

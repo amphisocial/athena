@@ -204,7 +204,7 @@ function attachBoardRoutes(app, deps) {
   // Normalize teacher-supplied metadata (subject / grade / topic / public).
   function sanitizeBoardMeta(body) {
     const subjectRaw = String(body.subject || '').toLowerCase();
-    const subject = ['math', 'science'].includes(subjectRaw) ? subjectRaw : null;
+    const subject = require('../public/subjects.js').ALL.includes(subjectRaw) ? subjectRaw : null;
     return {
       subject,
       grade: String(body.grade || '').trim().slice(0, 40),
@@ -277,7 +277,7 @@ function attachBoardRoutes(app, deps) {
     const board = findBoard(store, req.params.boardId);
     if (!board || board.teacherId !== req.user.id) return res.status(404).json({ error: 'Board not found.' });
     if (req.body.title !== undefined) board.title = String(req.body.title).trim().slice(0, 80) || board.title;
-    if (req.body.subject !== undefined) { const s = String(req.body.subject).toLowerCase(); board.subject = ['math', 'science'].includes(s) ? s : null; }
+    if (req.body.subject !== undefined) { const s = String(req.body.subject).toLowerCase(); board.subject = require('../public/subjects.js').ALL.includes(s) ? s : null; }
     if (req.body.grade !== undefined) board.grade = String(req.body.grade).trim().slice(0, 40);
     if (req.body.topic !== undefined) board.topic = String(req.body.topic).trim().slice(0, 80);
     if (req.body.public !== undefined) {

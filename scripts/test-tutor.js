@@ -26,6 +26,9 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('cells get no picture', tutor.visualFor('Cell structure and function', 'science') === null);
   ok('"rational" is not a ratio', detectKey('Properties of rational and irrational numbers') === null);
   ok('science "function" is about cells', detectKey('Cell structure and function', 'science') === 'cell');
+  ok('biology counts as science for "function"', detectKey('Cell structure and function', 'biology') === 'cell');
+  ok('an AP history unit gets no math or science example', detectKey('Industry, immigration and the Gilded Age', 'ap', 'AP US History') === null);
+  ok('AP Biology counts as science', detectKey('Cell structure and function', 'ap', 'AP Biology') === 'cell');
 
   console.log('\nAI reply is validated');
   const good = JSON.stringify({
@@ -72,9 +75,9 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   let covered = 0, built = 0, longest = 0;
   for (const g of CURRICULUM) {
     for (const t of g.topics) {
-      if (!detectKey(t.title)) continue;
+      if (!detectKey(t.title, g.subject, g.strand)) continue;
       covered++;
-      const l = await tutor.explain({ id: `${g.subject}${g.grade}${t.title}`, title: t.title, grade: g.grade, subject: g.subject }, { callAI: null });
+      const l = await tutor.explain({ id: `${g.subject}${g.grade}${t.title}`, title: t.title, grade: g.grade, subject: g.subject, strand: g.strand }, { callAI: null });
       if (l && l.beats.length >= 2 && l.beats.every((x) => x.say && x.say.length <= 320)) built++;
       if (l) longest = Math.max(longest, ...l.beats.map((x) => x.say.length));
     }

@@ -9,8 +9,9 @@
   let bookmarks = new Set();
   let plPage = 0;
 
-  const subjBadge = (s) => s === 'math' ? '<span class="subj-badge math">Math</span>'
-    : s === 'science' ? '<span class="subj-badge science">Science</span>' : '';
+  const SUBJ_NAMES = { math: 'Math', science: 'Science', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', ap: 'AP' };
+  const subjBadge = (s) => SUBJ_NAMES[s]
+    ? `<span class="subj-badge ${s === 'math' || s === 'ap' ? 'math' : 'science'}">${SUBJ_NAMES[s]}</span>` : '';
   const typeBadge = (t) => t === 'whiteboard'
     ? '<span class="type-badge board">Whiteboard</span>' : '<span class="type-badge lesson">Lesson</span>';
   const gradeLabel = (g) => g ? (/^grade/i.test(String(g)) ? String(g) : `Grade ${g}`) : '';
