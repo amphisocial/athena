@@ -16,6 +16,14 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Grades 10 to 12 have physics, chemistry, biology and AP courses in place of science.
+  const SUBJ = window.BoardsySubjects;
+  function paintSubjects() {
+    const fixed = SUBJ.normalize(P.subject, P.grade);
+    if (fixed !== P.subject) { P.subject = fixed; save(); }
+    document.querySelector('.lx-seg').innerHTML = SUBJ.forGrade(P.grade).map((x) =>
+      `<button role="tab" type="button" data-subject="${x}" aria-selected="${x === P.subject}">${esc(SUBJ.label(x))}</button>`).join('');
+  }
   const Owl = window.AthenaAvatar;
   const API = window.LEARN_API || {
     async topics(grade, subject) { return getJson(`/api/learning/topics?grade=${grade}&subject=${subject}`); },
@@ -92,7 +100,7 @@
       ? `${name ? `Nice, ${name}!` : 'Nice!'} Today's done. Want another?`
       : `${name ? `Hi ${name}!` : 'Hi!'} Ready for today's idea?`;
     $('#libraryLink').hidden = !(me && me.user);
-    $$('.lx-seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.subject === P.subject)));
+    paintSubjects();
     if (!P.grade) { renderGradeGrid(); $('#gradeDialog').showModal(); $('#gradeLabel').textContent = '—'; return; }
     $('#gradeLabel').textContent = P.grade;
     $('#todayTitle').textContent = 'Loading…'; $('#todayStrand').textContent = '';
@@ -105,7 +113,7 @@
     flat = [];
     strands.forEach((s) => s.topics.forEach((t) => flat.push(Object.assign({ strand: s.strand }, t))));
     if (!flat.length) {
-      $('#todayTitle').textContent = `No ${P.subject} topics for grade ${P.grade} yet.`;
+      $('#todayTitle').textContent = `No ${SUBJ.describe(P.subject)} topics for grade ${P.grade} yet.`;
       $('#todayStart').hidden = true;
       $('#keepGoing').hidden = true; $('#strandList').innerHTML = ''; $('#doneCount').textContent = '';
       return;
@@ -379,7 +387,7 @@
     $('#homeBtn').addEventListener('click', () => { Owl.stop(); history.pushState({}, '', '/learn'); loadHome(); });
     $('#gradeChip').addEventListener('click', () => { renderGradeGrid(); $('#gradeDialog').showModal(); });
     $('#gradeDialog').addEventListener('cancel', (e) => { if (!P.grade) e.preventDefault(); });
-    $$('.lx-seg button').forEach((b) => b.addEventListener('click', () => { P.subject = b.dataset.subject; save(); loadHome(); }));
+    $('.lx-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-subject]'); if (!b) return; P.subject = b.dataset.subject; save(); loadHome(); });
     $('#revealBtn').addEventListener('click', () => {
       $('#revealBtn').hidden = true;
       $('#revealText').hidden = false;

@@ -15,7 +15,7 @@
  */
 
 const gradeText = (g) => (g ? (/^grade/i.test(String(g)) ? String(g) : `Grade ${g}`) : '');
-const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const Subjects = require('../public/subjects.js');
 
 // ---- worked-example library -------------------------------------------------
 // Each entry: def, idea, examples:[{title, body}], trap?, practice:[], vocab:[], checks:[{q,a}]
@@ -604,10 +604,14 @@ const LIB = {
 // Science titles are matched against the science patterns first, so a title
 // like "Cell structure and function" isn't mistaken for the math idea of a
 // function. Without a subject, math is tried first (the original behaviour).
-function detectKey(title, subject) {
+// Physics, chemistry, biology and science AP courses count as science; history,
+// English and the like ('other') get no math or science worked example.
+function detectKey(title, subject, strand) {
   const t = String(title || '').toLowerCase();
   const has = (...ks) => ks.some((k) => t.includes(k));
-  if (String(subject || '').toLowerCase() === 'science') return detectScience(t, has) || detectMath(t, has);
+  const fam = subject ? Subjects.family(subject, strand) : '';
+  if (fam === 'other') return null;
+  if (fam === 'science') return detectScience(t, has) || detectMath(t, has);
   return detectMath(t, has) || detectScience(t, has);
 }
 
@@ -707,9 +711,11 @@ function assemble(title, head, e) {
 }
 
 // ---- generic fallback (still slide-structured, frames a concrete example) ---
-function genericSlides(title, head, subject) {
+function genericSlides(title, head, subject, strand) {
   const lower = String(title || 'this topic').replace(/\.$/, '');
-  const sci = String(subject || '').toLowerCase() === 'science';
+  const fam = Subjects.family(subject, strand);
+  const sci = fam === 'science';
+  const other = fam === 'other';
   return `# ${title}
 **${head}**
 
@@ -719,16 +725,16 @@ function genericSlides(title, head, subject) {
 Define **${lower}** in one clear sentence a student would understand, then restate it precisely.
 
 ## Slide 2 · How it works
-Explain the main idea or steps behind ${lower}${sci ? ', with a labeled diagram or model' : ', showing the method clearly'}. Connect it to what students already know.
+Explain the main idea or steps behind ${lower}${sci ? ', with a labeled diagram or model' : other ? ', with the key people, causes and evidence' : ', showing the method clearly'}. Connect it to what students already know.
 
 ## Slide 3 · Worked example
-Walk through one real example of ${lower} step by step${sci ? ' (use real quantities/observations)' : ' (use real numbers and show each step)'}, ending with the answer.
+Walk through one real example of ${lower} step by step${sci ? ' (use real quantities/observations)' : other ? ' (a real case, text or source)' : ' (use real numbers and show each step)'}, ending with the answer.
 
 ## Slide 4 · Another example / common mistake
 Show a second example, or the most common mistake students make with ${lower} and how to correct it.
 
 ## Slide 5 · Your turn
-List 3–4 practice problems on ${lower}, easy → challenge (include answers in your notes).
+List 3–4 practice ${other ? 'questions' : 'problems'} on ${lower}, easy → challenge (include answers in your notes).
 
 ---
 ### Teacher notes
@@ -740,11 +746,12 @@ List 3–4 practice problems on ${lower}, easy → challenge (include answers in
 
 // Public: build the paste-content for a topic.
 function buildContent({ grade, subject, title, strand, standard }) {
-  const head = [gradeText(grade), cap(String(subject || '').toLowerCase()), strand].filter(Boolean).join(' · ')
+  const subj = String(subject || '').toLowerCase();
+  const head = [gradeText(grade), subj === 'ap' ? '' : Subjects.label(subj), strand].filter(Boolean).join(' · ')
     + (standard ? ` · ${standard}` : '');
-  const key = detectKey(title, subject);
+  const key = detectKey(title, subject, strand);
   if (key && LIB[key]) return assemble(title, head, LIB[key]);
-  return genericSlides(title, head, subject);
+  return genericSlides(title, head, subject, strand);
 }
 
 module.exports = { buildContent, detectKey, LIB };

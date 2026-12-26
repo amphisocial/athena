@@ -2001,7 +2001,7 @@ app.post(['/api/sets/:id/meta', '/api/quizlets/:id/meta'], requireUser, (req, re
   const store = readStore();
   const set = store.quizlets.find((s) => s.id === req.params.id);
   if (!set || set.ownerId !== req.user.id) return res.status(404).json({ error: 'Study set not found.' });
-  if (req.body.subject !== undefined) { const s = String(req.body.subject).toLowerCase(); set.subject = ['math', 'science'].includes(s) ? s : ''; }
+  if (req.body.subject !== undefined) { const s = String(req.body.subject).toLowerCase(); set.subject = require('../public/subjects.js').ALL.includes(s) ? s : ''; }
   if (req.body.grade !== undefined) set.grade = String(req.body.grade).trim().slice(0, 40);
   if (req.body.topic !== undefined) set.topic = String(req.body.topic).trim().slice(0, 80);
   if (req.body.topicId !== undefined) set.topicId = String(req.body.topicId).trim().slice(0, 120);

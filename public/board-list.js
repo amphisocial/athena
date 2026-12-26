@@ -12,8 +12,9 @@
         $('#teacherBoardList').innerHTML = '<p class="set-meta">No boards yet — create one to get started.</p>';
         return;
       }
-      const subjectBadge = (s) => s === 'math' ? '<span class="subj-badge math">Math</span>'
-        : s === 'science' ? '<span class="subj-badge science">Science</span>' : '';
+      const SUBJ_NAMES = { math: 'Math', science: 'Science', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', ap: 'AP' };
+      const subjectBadge = (s) => SUBJ_NAMES[s]
+        ? `<span class="subj-badge ${s === 'math' || s === 'ap' ? 'math' : 'science'}">${SUBJ_NAMES[s]}</span>` : '';
       $('#teacherBoardList').innerHTML = data.boards.map((b) => `
         <div class="set-item lib-item" data-id="${b.id}">
           <div class="lib-main">

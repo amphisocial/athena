@@ -22,6 +22,7 @@
 const { detectKey, LIB } = require('./topic-examples');
 // The 3D models beside the board in the theater: the AI may name one per step.
 const Models = require('../public/theater-models.js');
+const Subjects = require('../public/subjects.js');
 
 // ---- which live picture fits a topic ---------------------------------------
 // The client knows how to draw each of these; the AI is told what the student
@@ -42,9 +43,12 @@ const VISUAL_RULES = [
   { kind: 'line', subject: 'math', re: /coordinate plane|proportional|proportion problems|slope|linear models|line of best fit|systems of linear|solve systems of equations|linear versus|understand functions|compare functions|function notation/ }
 ];
 
-function visualFor(title, subject) {
+function visualFor(title, subject, strand) {
   const t = String(title || '').toLowerCase();
-  const subj = String(subject || '').toLowerCase();
+  // Physics, chemistry and biology follow the science rules; history, English
+  // and the like get no slider picture.
+  const subj = subject ? Subjects.family(subject, strand) : '';
+  if (subj === 'other') return null;
   for (const r of VISUAL_RULES) {
     if (r.subject !== 'any' && subj && r.subject !== subj) continue;
     if (r.re.test(t)) return r.kind;
@@ -79,9 +83,9 @@ const STYLES = {
 
 // ---- AI prompt + validation ------------------------------------------------
 function buildPrompt(topic, style) {
-  const visual = visualFor(topic.title, topic.subject);
+  const visual = visualFor(topic.title, topic.subject, topic.strand);
   const grade = topic.grade ? `Grade ${topic.grade}` : 'middle or high school';
-  return `You are Athena, a warm, upbeat owl who tutors ${grade} ${topic.subject || ''} students one-on-one. You speak out loud, so write the way a great teacher talks: short sentences, no markdown, no emoji.
+  return `You are Athena, a warm, upbeat owl who tutors ${grade} ${topic.subject ? Subjects.describe(topic.subject, topic.strand) : ''} students one-on-one. You speak out loud, so write the way a great teacher talks: short sentences, no markdown, no emoji.
 
 Topic: ${topic.title}${topic.strand ? `\nUnit: ${topic.strand}` : ''}
 ${STYLES[style] || STYLES.normal}
@@ -134,7 +138,7 @@ function normalizeLesson(raw, topic) {
       check = { q: clip(plain(c.q), 200), choices, answer, why: clip(plain(c.why), 240) };
     }
   }
-  const visual = visualFor(topic.title, topic.subject);
+  const visual = visualFor(topic.title, topic.subject, topic.strand);
   return {
     hook: clip(plain(raw.hook), 160) || hookFor(topic),
     beats,
@@ -149,7 +153,7 @@ const hookFor = (topic) => `Today's idea: ${topic.title}. Tap Explain it and I'l
 
 // ---- fallback from the hand-written library ---------------------------------
 function fallbackLesson(topic, style) {
-  const key = detectKey(topic.title, topic.subject);
+  const key = detectKey(topic.title, topic.subject, topic.strand);
   const e = key && LIB[key];
   if (!e) return null;
   const beats = [];
@@ -164,7 +168,7 @@ function fallbackLesson(topic, style) {
     if (ex) beats.push({ say: `Let's try one. ${ex.title}. ${plain(ex.body)}`, board: clip(ex.title, 80) });
     if (e.trap) beats.push({ say: `Watch out for this mistake. ${plain(e.trap.fix)}`, board: 'Watch out!' });
   }
-  const visual = visualFor(topic.title, topic.subject);
+  const visual = visualFor(topic.title, topic.subject, topic.strand);
   const k = (e.checks || [])[0];
   return {
     hook: hookFor(topic),

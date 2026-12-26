@@ -11,8 +11,9 @@
 
   const fmtDate = (iso) => { try { return new Date(iso).toLocaleDateString(); } catch (_) { return ''; } };
   const gradeLabel = (g) => g ? (/^grade/i.test(String(g)) ? String(g) : `Grade ${g}`) : '';
-  const subjBadge = (s) => s === 'math' ? '<span class="subj-badge math">Math</span>'
-    : s === 'science' ? '<span class="subj-badge science">Science</span>' : '';
+  const SUBJ_NAMES = { math: 'Math', science: 'Science', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', ap: 'AP' };
+  const subjBadge = (s) => SUBJ_NAMES[s]
+    ? `<span class="subj-badge ${s === 'math' || s === 'ap' ? 'math' : 'science'}">${SUBJ_NAMES[s]}</span>` : '';
   const typeBadge = (t) => t === 'whiteboard'
     ? '<span class="type-badge board">Whiteboard</span>'
     : '<span class="type-badge lesson">Lesson</span>';
@@ -292,7 +293,11 @@
   //  Each topic opens the existing New whiteboard / New lesson dialog with
   //  grade, subject and topic prefilled; the normal create flow then saves.
   // =====================================================================
-  const SUBJECT_LABEL = { math: 'Math', science: 'Science' };
+  const SUBJECT_LABEL = { math: 'Math', science: 'Science', physics: 'Physics', chemistry: 'Chemistry', biology: 'Biology', ap: 'AP courses' };
+  // Grades 10 to 12 have physics, chemistry, biology and AP courses in place of science.
+  const lcSubjectsFor = (g) => (Number(g) >= 10 ? ['math', 'physics', 'chemistry', 'biology', 'ap'] : ['math', 'science']);
+  const lcFix = (s, g) => (lcSubjectsFor(g).includes(s) ? s : s === 'science' ? 'physics' : /^(physics|chemistry|biology)$/.test(s) ? 'science' : 'math');
+  const lcTone = (s) => (s === 'math' || s === 'ap' ? 'math' : 'science');
   const LC_GRADES = [5, 6, 7, 8, 9, 10, 11, 12];
   let lcOverview = null;
   let lcGrade = 5;
@@ -306,11 +311,11 @@
     const gc = $('#lcGradeChips');
     if (gc) {
       gc.innerHTML = LC_GRADES.map((g) => `<button class="lc-chip grade${g === lcGrade ? ' on' : ''}" data-grade="${g}">Grade ${g}</button>`).join('');
-      gc.querySelectorAll('.lc-chip').forEach((b) => b.addEventListener('click', () => { lcGrade = Number(b.dataset.grade); lcRenderFilters(); lcLoadTopics(); }));
+      gc.querySelectorAll('.lc-chip').forEach((b) => b.addEventListener('click', () => { lcGrade = Number(b.dataset.grade); lcSubject = lcFix(lcSubject, lcGrade); lcRenderFilters(); lcLoadTopics(); }));
     }
     const sc = $('#lcSubjectChips');
     if (sc) {
-      sc.innerHTML = ['math', 'science'].map((s) => `<button class="lc-chip subj ${s}${s === lcSubject ? ' on ' + s : ''}" data-subject="${s}">${SUBJECT_LABEL[s]}</button>`).join('');
+      sc.innerHTML = lcSubjectsFor(lcGrade).map((s) => `<button class="lc-chip subj ${lcTone(s)}${s === lcSubject ? ' on ' + lcTone(s) : ''}" data-subject="${s}">${SUBJECT_LABEL[s]}</button>`).join('');
       sc.querySelectorAll('.lc-chip').forEach((b) => b.addEventListener('click', () => { lcSubject = b.dataset.subject; lcRenderFilters(); lcLoadTopics(); }));
     }
   }
@@ -422,11 +427,11 @@
     const qSubject = (p.get('subject') || '').toLowerCase();
     // Seed the catalog's default grade/subject so opening the tab later matches.
     if (LC_GRADES.includes(qGrade)) lcGrade = qGrade;
-    if (qSubject === 'math' || qSubject === 'science') lcSubject = qSubject;
+    if (SUBJECT_LABEL[qSubject]) lcSubject = lcFix(qSubject, lcGrade);
     const topic = {
       id: p.get('id') || '',
       title: (p.get('topic') || '').trim(),
-      subject: (qSubject === 'math' || qSubject === 'science') ? qSubject : '',
+      subject: SUBJECT_LABEL[qSubject] ? qSubject : '',
       grade: LC_GRADES.includes(qGrade) ? qGrade : '',
       template: p.get('template') || null
     };

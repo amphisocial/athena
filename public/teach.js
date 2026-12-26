@@ -18,7 +18,14 @@
   if (window.AthenaAvatar) window.AthenaAvatar.mountAll();
   $('#gradeSel').innerHTML = [5, 6, 7, 8, 9, 10, 11, 12].map((g) => `<option value="${g}">Grade ${g}</option>`).join('');
   $('#gradeSel').value = String(pref.grade);
-  $('#subjectSel').value = pref.subject;
+  // Grades 10 to 12 have physics, chemistry, biology and AP courses in place of science.
+  const SUBJ = window.BoardsySubjects;
+  function paintSubjects() {
+    pref.subject = SUBJ.normalize(pref.subject, pref.grade);
+    $('#subjectSel').innerHTML = SUBJ.forGrade(pref.grade).map((s) => `<option value="${s}">${esc(SUBJ.label(s))}</option>`).join('');
+    $('#subjectSel').value = pref.subject;
+  }
+  paintSubjects();
 
   async function load() {
     $('#list').innerHTML = '<p class="lx-sub">Loading topics…</p>';
@@ -49,7 +56,7 @@
     $('#actLesson').href = `/learn?t=${encodeURIComponent(t.id)}&present=1`;
     $('#actTheater').href = `/theater?t=${encodeURIComponent(t.id)}&live=1`;
     const make = (format) => {
-      const q = new URLSearchParams({ subject: pref.subject === 'science' ? 'Science' : 'Math', grade: String(pref.grade), topic: t.title, topicId: t.id, format });
+      const q = new URLSearchParams({ subject: pref.subject === 'ap' ? t.strand : SUBJ.label(pref.subject), grade: String(pref.grade), topic: t.title, topicId: t.id, format });
       return `/app?${q.toString()}`;
     };
     $('#actCards').href = make('flashcard');
@@ -65,7 +72,7 @@
 
   $('#sheetClose').addEventListener('click', () => $('#sheet').close());
   $('#sheet').addEventListener('click', (e) => { if (e.target === $('#sheet')) $('#sheet').close(); });
-  $('#gradeSel').addEventListener('change', () => { pref.grade = Number($('#gradeSel').value); save(); load(); });
+  $('#gradeSel').addEventListener('change', () => { pref.grade = Number($('#gradeSel').value); paintSubjects(); save(); load(); });
   $('#subjectSel').addEventListener('change', () => { pref.subject = $('#subjectSel').value; save(); load(); });
   $('#search').addEventListener('input', render);
 

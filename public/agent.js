@@ -32,6 +32,15 @@
     }
   }
 
+  // Grades 10 to 12 have physics, chemistry, biology and AP courses in place of science.
+  const SUBJ = window.BoardsySubjects;
+  function paintSubjects() {
+    const list = SUBJ.forGrade(state.grade);
+    if (state.subject && !list.includes(state.subject)) state.subject = '';
+    $('#subjectToggle').innerHTML = list.map((s) =>
+      `<button type="button" class="subj-btn${s === state.subject ? ' active' : ''}" data-subject="${s}">${SUBJ.label(s)}</button>`).join('');
+  }
+
   function refreshStep1Ready() {
     $('#loadTopicsBtn').disabled = !(state.grade && state.subject);
   }
@@ -269,7 +278,7 @@
   function unlock(sel) { $(sel).classList.remove('is-locked'); }
 
   async function init() {
-    $('#gradeSelect').addEventListener('change', (e) => { state.grade = e.target.value; refreshStep1Ready(); });
+    $('#gradeSelect').addEventListener('change', (e) => { state.grade = e.target.value; paintSubjects(); refreshStep1Ready(); });
     $('#subjectToggle').addEventListener('click', (e) => {
       const b = e.target.closest('.subj-btn'); if (!b) return;
       $$('.subj-btn').forEach((x) => x.classList.toggle('active', x === b));

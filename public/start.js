@@ -79,10 +79,17 @@
     $('#gradeNext').disabled = !draft.grades.length;
   }
 
-  function askSubject() { show('subjectView'); }
+  // Grades 10 to 12 split science into physics, chemistry and biology and add AP courses.
+  const SUBJ = window.BoardsySubjects;
+  const subjButton = (s, cls) => `<button type="button" class="${cls}" data-subject="${s}"><span aria-hidden="true">${SUBJ.icon(s)}</span><b>${esc(SUBJ.label(s))}</b></button>`;
+  function askSubject() {
+    $('#subjectView .st-subjects').innerHTML = SUBJ.forGrades(draft.grades).map((s) => subjButton(s, 'st-subject')).join('');
+    show('subjectView');
+  }
 
   function finishSetup(subject) {
-    P = { role: draft.role, grades: draft.grades.slice(), grade: draft.grades[0], subject, at: Date.now() };
+    const g0 = draft.grades.find((g) => SUBJ.forGrade(g).includes(subject)) || draft.grades[0];
+    P = { role: draft.role, grades: draft.grades.slice(), grade: g0, subject: SUBJ.normalize(subject, g0), at: Date.now() };
     store(P);
     syncLearn();
     home();
@@ -104,17 +111,20 @@
     const tabs = $('#gradeTabs');
     tabs.innerHTML = P.grades.map((g) => `<button role="tab" type="button" data-grade="${g}" aria-selected="${g === P.grade}">Grade ${g}</button>`).join('');
     $$('#gradeTabs button').forEach((b) => b.addEventListener('click', () => { P.grade = Number(b.dataset.grade); store(P); syncLearn(); home(); }));
-    $$('#homeView .lx-seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.subject === P.subject)));
+    const fixed = SUBJ.normalize(P.subject, P.grade);
+    if (fixed !== P.subject) { P.subject = fixed; store(P); syncLearn(); }
+    $('#homeView .lx-seg').innerHTML = SUBJ.forGrade(P.grade).map((s) =>
+      `<button role="tab" type="button" data-subject="${s}" aria-selected="${s === P.subject}">${esc(SUBJ.label(s))}</button>`).join('');
     paintQuick();
     paintTopics();
   }
 
   function paintQuick() {
     const q = $('#quickRow');
-    const subj = P.subject === 'science' ? 'science' : 'math';
+    const subj = SUBJ.describe(P.subject);
     if (P.role === 'student') {
       q.innerHTML = `
-        <a class="is-main" href="/learn"><b>Learn today's idea with Athena</b><small>The owl explains one ${subj} topic at a time</small></a>
+        <a class="is-main" href="/learn"><b>Learn today's idea with Athena</b><small>${P.subject === 'ap' ? 'The owl explains one AP unit at a time' : `The owl explains one ${subj} topic at a time`}</small></a>
         <a href="/world#${new URLSearchParams({ grade: P.grade, subject: P.subject }).toString()}"><b>🎮 Game mode</b><small>Walk the 3D school to your topics</small></a>
         <button type="button" data-multi="test"><b>Timed test</b><small>Pick topics you've covered</small></button>
         <button type="button" data-multi="questions"><b>Quiz me</b><small>Mixed questions, no clock</small></button>`;
@@ -246,7 +256,7 @@
       if (draft.role === 'student') askMode(); else askGrade();
     }));
     $('#gradeNext').addEventListener('click', () => draft.grades.length && askSubject());
-    $$('.st-subject').forEach((b) => b.addEventListener('click', () => finishSetup(b.dataset.subject)));
+    $('#subjectView .st-subjects').addEventListener('click', (e) => { const b = e.target.closest('.st-subject'); if (b) finishSetup(b.dataset.subject); });
     $$('[data-back]').forEach((b) => b.addEventListener('click', () => {
       if (!$('#subjectView').hidden) { if (draft.role === 'student') draft.grades = []; askGrade(); } else if (!$('#gradeView').hidden && draft.role === 'student') askMode(); else askRole();
     }));
@@ -257,7 +267,7 @@
     // Game mode picks grade and subject inside the 3D school; saving now keeps
     // the home page from sending them back here.
     $('#modeGame').addEventListener('click', () => { store(Object.assign({}, P || {}, { role: 'student', mode: 'game', at: Date.now() })); });
-    $$('#homeView .lx-seg button').forEach((b) => b.addEventListener('click', () => { P.subject = b.dataset.subject; store(P); syncLearn(); home(); }));
+    $('#homeView .lx-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-subject]'); if (!b) return; P.subject = b.dataset.subject; store(P); syncLearn(); home(); });
     $('#sheetClose').addEventListener('click', () => $('#topicSheet').close());
     $('#topicSheet').addEventListener('click', (e) => { if (e.target === $('#topicSheet')) $('#topicSheet').close(); });
     $$('#levelRow button').forEach((b) => b.addEventListener('click', () => {

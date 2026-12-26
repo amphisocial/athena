@@ -425,47 +425,47 @@ const CURRICULUM = [
   // ======================================================================
   // SCIENCE — GRADE 10  (High school: Chemistry, Physics, Tech/Engineering)
   // ======================================================================
-  { grade: 10, subject: 'science', strand: 'Chemistry — Atomic Structure', topics: [
+  { grade: 10, subject: 'chemistry', idSubject: 'science', strand: 'Chemistry — Atomic Structure', topics: [
     { title: 'Atomic models and subatomic particles', standard: 'HS-PS1', template: 'molecule' },
     { title: 'Electron configuration', standard: 'HS-PS1', template: 'molecule' },
     { title: 'The periodic table and trends', standard: 'HS-PS1' },
     { title: 'Isotopes and atomic mass', standard: 'HS-PS1' }
   ] },
-  { grade: 10, subject: 'science', strand: 'Chemistry — Bonding & Reactions', topics: [
+  { grade: 10, subject: 'chemistry', idSubject: 'science', strand: 'Chemistry — Bonding & Reactions', topics: [
     { title: 'Ionic and covalent bonding', standard: 'HS-PS1', template: 'molecule' },
     { title: 'Chemical formulas and naming', standard: 'HS-PS1', template: 'molecule' },
     { title: 'Balancing chemical equations', standard: 'HS-PS1' },
     { title: 'Types of chemical reactions', standard: 'HS-PS1' },
     { title: 'Stoichiometry and the mole', standard: 'HS-PS1' }
   ] },
-  { grade: 10, subject: 'science', strand: 'Chemistry — Matter & Energy', topics: [
+  { grade: 10, subject: 'chemistry', idSubject: 'science', strand: 'Chemistry — Matter & Energy', topics: [
     { title: 'Gas laws', standard: 'HS-PS1' },
     { title: 'Phase changes', standard: 'HS-PS1' },
     { title: 'Solutions and concentration', standard: 'HS-PS1' },
     { title: 'Acids and bases', standard: 'HS-PS1' },
     { title: 'Endothermic and exothermic reactions', standard: 'HS-PS3' }
   ] },
-  { grade: 10, subject: 'science', strand: 'Physics — Motion & Forces', topics: [
+  { grade: 10, subject: 'physics', idSubject: 'science', strand: 'Physics — Motion & Forces', topics: [
     { title: 'Kinematics and motion graphs', standard: 'HS-PS2', template: 'newton' },
     { title: "Newton's laws of motion", standard: 'HS-PS2', template: 'newton' },
     { title: 'Forces on inclines and friction', standard: 'HS-PS2', template: 'incline' },
     { title: 'Projectile motion', standard: 'HS-PS2', template: 'newton' },
     { title: 'Momentum and collisions', standard: 'HS-PS2' }
   ] },
-  { grade: 10, subject: 'science', strand: 'Physics — Energy', topics: [
+  { grade: 10, subject: 'physics', idSubject: 'science', strand: 'Physics — Energy', topics: [
     { title: 'Work, energy, and power', standard: 'HS-PS3' },
     { title: 'Conservation of energy', standard: 'HS-PS3', template: 'pendulum' },
     { title: 'Simple machines', standard: 'HS-PS3', template: 'incline' },
     { title: 'Pendulums and periodic motion', standard: 'HS-PS3', template: 'pendulum' }
   ] },
-  { grade: 10, subject: 'science', strand: 'Physics — Waves & Electromagnetism', topics: [
+  { grade: 10, subject: 'physics', idSubject: 'science', strand: 'Physics — Waves & Electromagnetism', topics: [
     { title: 'Wave properties', standard: 'HS-PS4', template: 'pendulum' },
     { title: 'Sound and light', standard: 'HS-PS4', template: 'reflection' },
     { title: 'Reflection and refraction', standard: 'HS-PS4', template: 'reflection' },
     { title: 'Electric circuits', standard: 'HS-PS3' },
     { title: 'Electromagnetism', standard: 'HS-PS2' }
   ] },
-  { grade: 10, subject: 'science', strand: 'Technology/Engineering', topics: [
+  { grade: 10, subject: 'physics', idSubject: 'science', strand: 'Technology/Engineering', topics: [
     { title: 'Define and scope design problems', standard: 'HS-ETS1' },
     { title: 'Model and prototype solutions', standard: 'HS-ETS2' },
     { title: 'Optimize with trade-offs', standard: 'HS-ETS1' },
@@ -562,7 +562,7 @@ const CURRICULUM = [
   // SCIENCE — GRADE 11  (MA-common junior courses that extend the HS STE
   // standards: Anatomy & Physiology, Environmental Science, adv. Chemistry)
   // ======================================================================
-  { grade: 11, subject: 'science', strand: 'Anatomy & Physiology — Body Systems', topics: [
+  { grade: 11, subject: 'biology', idSubject: 'science', strand: 'Anatomy & Physiology — Body Systems', topics: [
     { title: 'Organization of the human body', standard: 'HS-LS1' },
     { title: 'The skeletal and muscular systems', standard: 'HS-LS1' },
     { title: 'The circulatory and respiratory systems', standard: 'HS-LS1' },
@@ -570,21 +570,21 @@ const CURRICULUM = [
     { title: 'The digestive and excretory systems', standard: 'HS-LS1' },
     { title: 'Homeostasis and feedback loops', standard: 'HS-LS1' }
   ] },
-  { grade: 11, subject: 'science', strand: 'Environmental Science — Ecosystems & Sustainability', topics: [
+  { grade: 11, subject: 'biology', idSubject: 'science', strand: 'Environmental Science — Ecosystems & Sustainability', topics: [
     { title: 'Biodiversity and ecosystem services', standard: 'HS-LS2' },
     { title: 'Human population and resource use', standard: 'HS-ESS3' },
     { title: 'Energy resources and alternatives', standard: 'HS-ESS3' },
     { title: 'Pollution and environmental health', standard: 'HS-ESS3' },
     { title: 'Climate change and mitigation', standard: 'HS-ESS3' }
   ] },
-  { grade: 11, subject: 'science', strand: 'Advanced Chemistry — Reactions & Energy', topics: [
+  { grade: 11, subject: 'chemistry', idSubject: 'science', strand: 'Advanced Chemistry — Reactions & Energy', topics: [
     { title: 'Reaction rates and kinetics', standard: 'HS-PS1' },
     { title: 'Chemical equilibrium', standard: 'HS-PS1' },
     { title: 'Thermochemistry and enthalpy', standard: 'HS-PS3' },
     { title: 'Oxidation–reduction reactions', standard: 'HS-PS1', template: 'molecule' },
     { title: 'Introduction to organic chemistry', standard: 'HS-PS1', template: 'molecule' }
   ] },
-  { grade: 11, subject: 'science', strand: 'Advanced Chemistry — Solutions & Acids/Bases', topics: [
+  { grade: 11, subject: 'chemistry', idSubject: 'science', strand: 'Advanced Chemistry — Solutions & Acids/Bases', topics: [
     { title: 'Solution chemistry and molarity', standard: 'HS-PS1' },
     { title: 'Acid–base theories and pH', standard: 'HS-PS1' },
     { title: 'Titrations and buffers', standard: 'HS-PS1' },
@@ -595,35 +595,96 @@ const CURRICULUM = [
   // SCIENCE — GRADE 12  (MA-common advanced/AP-level electives extending the
   // HS STE standards: Advanced Physics, Astronomy, Molecular Biology)
   // ======================================================================
-  { grade: 12, subject: 'science', strand: 'Advanced Physics — Mechanics', topics: [
+  { grade: 12, subject: 'physics', idSubject: 'science', strand: 'Advanced Physics — Mechanics', topics: [
     { title: 'Rotational motion and torque', standard: 'HS-PS2' },
     { title: 'Circular motion and gravitation', standard: 'HS-PS2', template: 'newton' },
     { title: 'Momentum, impulse, and collisions', standard: 'HS-PS2' },
     { title: 'Oscillations and simple harmonic motion', standard: 'HS-PS2', template: 'pendulum' }
   ] },
-  { grade: 12, subject: 'science', strand: 'Advanced Physics — Electricity & Magnetism', topics: [
+  { grade: 12, subject: 'physics', idSubject: 'science', strand: 'Advanced Physics — Electricity & Magnetism', topics: [
     { title: 'Electric fields and potential', standard: 'HS-PS3' },
     { title: 'Circuits and Ohm’s law', standard: 'HS-PS3' },
     { title: 'Magnetism and electromagnetic induction', standard: 'HS-PS2' },
     { title: 'Electromagnetic waves', standard: 'HS-PS4', template: 'reflection' }
   ] },
-  { grade: 12, subject: 'science', strand: 'Modern Physics', topics: [
+  { grade: 12, subject: 'physics', idSubject: 'science', strand: 'Modern Physics', topics: [
     { title: 'The photoelectric effect and quanta', standard: 'HS-PS4' },
     { title: 'Atomic and nuclear physics', standard: 'HS-PS1', template: 'molecule' },
     { title: 'An introduction to relativity', standard: 'HS-PS2' }
   ] },
-  { grade: 12, subject: 'science', strand: 'Astronomy & Cosmology', topics: [
+  { grade: 12, subject: 'physics', idSubject: 'science', strand: 'Astronomy & Cosmology', topics: [
     { title: 'Stellar formation and life cycles', standard: 'HS-ESS1', template: 'globe' },
     { title: 'Galaxies and the structure of the universe', standard: 'HS-ESS1', template: 'globe' },
     { title: 'The Big Bang and cosmic expansion', standard: 'HS-ESS1' },
     { title: 'Exoplanets and the search for life', standard: 'HS-ESS1', template: 'globe' }
   ] },
-  { grade: 12, subject: 'science', strand: 'Molecular Biology & Biotechnology', topics: [
+  { grade: 12, subject: 'biology', idSubject: 'science', strand: 'Molecular Biology & Biotechnology', topics: [
     { title: 'Gene expression and regulation', standard: 'HS-LS1', template: 'molecule' },
     { title: 'Genetic engineering and CRISPR', standard: 'HS-LS3' },
     { title: 'Proteins and enzyme function', standard: 'HS-LS1', template: 'molecule' },
     { title: 'Bioethics and applications of biotechnology', standard: 'HS-LS3' }
+  ] },
+  // ======================================================================
+  // GRADES 10–12 — more Physics, Chemistry and Biology, so each of the three
+  // sciences has topics in every high-school grade. (The older grade 10–12
+  // science strands above keep their 'science' ids via idSubject, so saved
+  // lessons and boards that point at them still open.)
+  // ======================================================================
+  { grade: 10, subject: 'biology', strand: 'Biology — Microbes & Disease', topics: [
+    { title: 'Bacteria, viruses and fungi', standard: 'HS-LS1' },
+    { title: 'How infections spread', standard: 'HS-LS2' },
+    { title: 'The immune response', standard: 'HS-LS1' },
+    { title: 'Vaccines and antibiotics', standard: 'HS-LS1' }
+  ] },
+  { grade: 10, subject: 'biology', strand: 'Biology — Plants', topics: [
+    { title: 'Plant structure and transport', standard: 'HS-LS1' },
+    { title: 'Photosynthesis in depth', standard: 'HS-LS1', template: 'molecule' },
+    { title: 'Plant reproduction', standard: 'HS-LS1' },
+    { title: 'Plant responses to the environment', standard: 'HS-LS1' }
+  ] },
+  { grade: 10, subject: 'biology', strand: 'Biology — Heredity in Humans', topics: [
+    { title: 'Pedigrees and inherited traits', standard: 'HS-LS3' },
+    { title: 'Sex-linked and multi-gene traits', standard: 'HS-LS3' },
+    { title: 'Genetic disorders', standard: 'HS-LS3' },
+    { title: 'Genes and the environment', standard: 'HS-LS3' }
+  ] },
+  { grade: 11, subject: 'physics', strand: 'Physics — Fluids & Heat', topics: [
+    { title: 'Pressure and buoyancy', standard: 'HS-PS2' },
+    { title: 'Fluids in motion', standard: 'HS-PS2' },
+    { title: 'Temperature and heat transfer', standard: 'HS-PS3' },
+    { title: 'The laws of thermodynamics', standard: 'HS-PS3' }
+  ] },
+  { grade: 11, subject: 'physics', strand: 'Physics — Light & Optics', topics: [
+    { title: 'Mirrors and images', standard: 'HS-PS4', template: 'reflection' },
+    { title: 'Lenses and the eye', standard: 'HS-PS4', template: 'reflection' },
+    { title: 'Interference and diffraction', standard: 'HS-PS4' },
+    { title: 'Color and the spectrum', standard: 'HS-PS4' }
+  ] },
+  { grade: 11, subject: 'physics', strand: 'Physics — Circuits in Depth', topics: [
+    { title: 'Series and parallel circuits', standard: 'HS-PS3' },
+    { title: 'Electric power and energy use', standard: 'HS-PS3' },
+    { title: 'Capacitors', standard: 'HS-PS3' }
+  ] },
+  { grade: 12, subject: 'chemistry', strand: 'Chemistry — Organic & Biochemistry', topics: [
+    { title: 'Hydrocarbons and functional groups', standard: 'HS-PS1', template: 'molecule' },
+    { title: 'Polymers and plastics', standard: 'HS-PS1', template: 'molecule' },
+    { title: 'Carbohydrates, lipids and proteins', standard: 'HS-PS1', template: 'molecule' },
+    { title: 'Reactions in the body', standard: 'HS-PS1' }
+  ] },
+  { grade: 12, subject: 'chemistry', strand: 'Chemistry — Nuclear & Lab Analysis', topics: [
+    { title: 'Radioactive decay and half-life', standard: 'HS-PS1' },
+    { title: 'Fission and fusion', standard: 'HS-PS1' },
+    { title: 'Spectroscopy and identifying substances', standard: 'HS-PS1' },
+    { title: 'Separating mixtures and chromatography', standard: 'HS-PS1' }
+  ] },
+  { grade: 12, subject: 'biology', strand: 'Biology — The Brain & Behavior', topics: [
+    { title: 'Neurons and nerve signals', standard: 'HS-LS1' },
+    { title: 'The brain and the senses', standard: 'HS-LS1' },
+    { title: 'Hormones and behavior', standard: 'HS-LS1' }
   ] }
 ];
+
+// AP courses for grades 10 to 12 (see curriculum-ap.js).
+CURRICULUM.push(...require('./curriculum-ap').AP_CURRICULUM);
 
 module.exports = { CURRICULUM };

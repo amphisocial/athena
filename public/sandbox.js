@@ -283,7 +283,9 @@
   // ---------------- boot: honour ?subject / ?template ----------------
   function boot() {
     const params = new URLSearchParams(location.search);
-    const wantSubj = (params.get('subject') || '').toLowerCase();
+    // Physics, chemistry and biology open the science templates; anything else the math ones.
+    const rawSubj = (params.get('subject') || '').toLowerCase();
+    const wantSubj = /^(science|physics|chemistry|biology)$/.test(rawSubj) ? 'science' : rawSubj ? 'math' : '';
     const wantTpl = params.get('template');
     if (params.get('plan')) openPlans();
 

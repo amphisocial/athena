@@ -2,7 +2,8 @@
  * curriculum.js — the Learning catalog (Massachusetts topics) backed by Postgres.
  *
  * The public "Learning" page lets anyone pick a Grade (5–12) and Subject
- * (math | science) and see every Massachusetts topic for that combination,
+ * (math | science for grades 5–9; math | physics | chemistry | biology | ap for
+ * grades 10–12, see public/subjects.js) and see every Massachusetts topic for that combination,
  * grouped by strand. The catalog itself lives in curriculum-data.js; this
  * module owns the database side:
  *
@@ -22,7 +23,9 @@
  */
 const { CURRICULUM } = require('./curriculum-data');
 
-const SUBJECTS = ['math', 'science'];
+const Subjects = require('../public/subjects.js');
+
+const SUBJECTS = Subjects.ALL;
 const MIN_GRADE = 5;
 const MAX_GRADE = 12;
 
@@ -33,7 +36,6 @@ const slug = (s) => String(s || '')
   .replace(/^-+|-+$/g, '');
 
 const gradeText = (g) => (g ? (/^grade/i.test(String(g)) ? String(g) : `Grade ${g}`) : '');
-const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const topicExamples = require('./topic-examples');
 
 // A concrete, slide-ready STARTING POINT for a topic's paste-content: a
@@ -56,7 +58,7 @@ function buildRows() {
   for (const group of CURRICULUM) {
     const grade = Number(group.grade);
     const subject = String(group.subject);
-    if (!SUBJECTS.includes(subject) || grade < MIN_GRADE || grade > MAX_GRADE) continue;
+    if (!Subjects.forGrade(grade).includes(subject) || grade < MIN_GRADE || grade > MAX_GRADE) continue;
 
     const gsKey = `${grade}|${subject}`;
     if (!strandOrder.has(gsKey)) strandOrder.set(gsKey, new Map());
@@ -65,7 +67,9 @@ function buildRows() {
     const strandIdx = orderMap.get(group.strand);
 
     (group.topics || []).forEach((t, topicIdx) => {
-      const id = `${subject}-g${grade}-${slug(group.strand)}-${slug(t.title)}`;
+      // Topics that moved out of 'science' into physics, chemistry or biology
+      // keep their old ids (idSubject), so saved links to them still work.
+      const id = `${group.idSubject || subject}-g${grade}-${slug(group.strand)}-${slug(t.title)}`;
       rows.push({
         id,
         grade,
@@ -178,7 +182,7 @@ async function getOverview(db) {
   for (let g = MIN_GRADE; g <= MAX_GRADE; g += 1) {
     grades.push({
       grade: g,
-      subjects: SUBJECTS.map((subject) => ({
+      subjects: Subjects.forGrade(g).map((subject) => ({
         subject,
         topics: counts[`${g}|${subject}`]?.topics || 0,
         strands: counts[`${g}|${subject}`]?.strands || 0
@@ -192,19 +196,23 @@ async function getOverview(db) {
 async function getTopics(db, grade, subject) {
   const g = Number(grade);
   const s = String(subject || '').toLowerCase();
-  if (!SUBJECTS.includes(s) || !Number.isInteger(g) || g < MIN_GRADE || g > MAX_GRADE) {
+  const known = Subjects.forGrade(g).includes(s) || (s === 'science' && g >= Subjects.SPLIT_FROM);
+  if (!Number.isInteger(g) || g < MIN_GRADE || g > MAX_GRADE || !known) {
     return { grade: g, subject: s, strands: [], topicCount: 0 };
   }
+  // Older pages may still ask grade 10–12 for 'science': give them physics,
+  // chemistry and biology together.
+  const subs = s === 'science' && g >= Subjects.SPLIT_FROM ? ['physics', 'chemistry', 'biology'] : [s];
   const { rows } = await db.query(
-    `SELECT id, strand, strand_order, title, blurb, standard_code, template_id, topic_order
+    `SELECT id, subject, strand, strand_order, title, blurb, standard_code, template_id, topic_order
        FROM curriculum_topics
-      WHERE grade = $1 AND subject = $2
-      ORDER BY strand_order, topic_order`,
-    [g, s]
+      WHERE grade = $1 AND subject = ANY($2::text[])
+      ORDER BY array_position($2::text[], subject), strand_order, topic_order`,
+    [g, subs]
   );
   const byStrand = new Map();
   for (const r of rows) {
-    if (!byStrand.has(r.strand)) byStrand.set(r.strand, { strand: r.strand, order: r.strand_order, topics: [] });
+    if (!byStrand.has(r.strand)) byStrand.set(r.strand, { strand: r.strand, order: byStrand.size, topics: [] });
     byStrand.get(r.strand).topics.push({
       id: r.id,
       title: r.title,
@@ -248,11 +256,11 @@ async function backfillContent(db, callAI, { limit = 50, force = false } = {}) {
   );
   let updated = 0;
   for (const t of rows) {
-    const prompt = `You are a veteran ${t.subject} teacher preparing to make slides, a quiz, and flashcards for students on a specific topic. Write practical, accurate, grade-appropriate teacher content for the topic below. Be specific to THIS topic (real definitions, real worked examples with numbers, real misconceptions) — not generic filler.
+    const prompt = `You are a veteran ${Subjects.describe(t.subject, t.strand)} teacher preparing to make slides, a quiz, and flashcards for students on a specific topic. Write practical, accurate, grade-appropriate teacher content for the topic below. Be specific to THIS topic (real definitions, real worked examples with numbers, real misconceptions) — not generic filler.
 
 Topic: ${t.title}
 Grade: ${gradeText(t.grade)}
-Subject: ${cap(t.subject)}
+Subject: ${t.subject === 'ap' ? t.strand : Subjects.label(t.subject)}
 Unit/strand: ${t.strand}${t.standard_code ? `\nStandard: ${t.standard_code}` : ''}
 
 Return well-structured Markdown with these sections: Lesson goal; Key ideas (bulleted, specific); Vocabulary (term — definition); Worked examples (2–3, with actual numbers/steps); Common misconceptions (and the correction); Quick checks (3–5 questions with brief answers); Practice (4–6 problems). Keep it concise and classroom-ready.`;
@@ -275,5 +283,6 @@ Return well-structured Markdown with these sections: Lesson goal; Key ideas (bul
 
 module.exports = {
   ensureAndSeed, getOverview, getTopics, getTopicContent, backfillContent,
-  scaffoldContent, SUBJECTS, MIN_GRADE, MAX_GRADE
+  scaffoldContent, SUBJECTS, MIN_GRADE, MAX_GRADE,
+  __test: { buildRows }
 };

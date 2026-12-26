@@ -65,9 +65,12 @@ ok('the model changes when a step brings new numbers', M.specFor({ lesson: lesso
 // 3. Every topic in the curriculum gets a model that fits it (only body-system topics use picture cards).
 const topics = []; CURRICULUM.forEach((u) => (u.topics || []).forEach((t) => topics.push({ title: t.title, strand: u.strand, subject: u.subject, grade: u.grade })));
 const cardsOk = /body|homeostasis|feedback|sensory|circulatory|digestive|nervous|skeletal|organization of the human/i;
-const misses = topics.filter((t) => { const s = M.specFor({ topic: t }); return !s || !M.TYPES.includes(s.type) || (s.type === 'cards' && !cardsOk.test(t.title)); });
+// AP history, English and the like get word cards (no model fits them).
+const Subjects = require('../public/subjects.js');
+const fam = (t) => Subjects.family(t.subject, t.strand);
+const misses = topics.filter((t) => { const s = M.specFor({ topic: t }); if (fam(t) === 'other') return !s || s.type !== 'cards'; return !s || !M.TYPES.includes(s.type) || (s.type === 'cards' && !cardsOk.test(t.title)); });
 ok(`all ${topics.length} curriculum topics get a fitting model`, misses.length === 0, misses.slice(0, 5).map((t) => t.title).join('; '));
-const wrongKind = topics.filter((t) => { const s = M.specFor({ topic: t }); return (t.subject === 'math') !== ['graph', 'triangles', 'triangle', 'angles', 'fraction', 'percent', 'balance', 'numberline', 'points', 'bars', 'solid', 'circle', 'rect', 'power', 'probability', 'ratio', 'wave'].includes(s.type) && !(t.subject === 'science' && ['wave', 'bars'].includes(s.type)); });
+const wrongKind = topics.filter((t) => fam(t) !== 'other').filter((t) => { const s = M.specFor({ topic: t }); return (fam(t) === 'math') !== ['graph', 'triangles', 'triangle', 'angles', 'fraction', 'percent', 'balance', 'numberline', 'points', 'bars', 'solid', 'circle', 'rect', 'power', 'probability', 'ratio', 'wave'].includes(s.type) && !(fam(t) === 'science' && ['wave', 'bars'].includes(s.type)); });
 ok('math topics get math models and science topics get science models', wrongKind.length === 0, wrongKind.slice(0, 5).map((t) => `${t.subject}:${t.title}`).join('; '));
 const spot = { 'Triangle congruence criteria': 'triangles', 'The Pythagorean theorem': 'triangle', 'The water cycle': 'watercycle', 'Natural selection': 'population', 'Plate tectonics': 'earthlayers', 'Seasons and Earth\'s tilt': 'space', 'Electric circuits': 'circuit', 'Mendelian inheritance': 'punnett', 'Photosynthesis': 'photosynthesis', 'Absolute value': 'numberline', 'Measures of center: mean, median, mode': 'bars', 'Volume of cylinders, cones, and spheres': 'solid' };
 Object.keys(spot).forEach((title) => { const t = topics.find((x) => x.title === title); const s = t && M.specFor({ topic: t }); ok(`"${title}" → ${spot[title]}`, s && s.type === spot[title], s ? s.type : 'missing'); });
@@ -119,6 +122,14 @@ ok('"the heart of the problem" is not a heart', !(M.fromText('The heart of the p
 ok('a model can ask for an organ', (M.sanitize({ type: 'organ', organ: 'heart', focus: 'aorta' }) || {}).focus === 'aorta');
 ok('an unknown organ is refused', !M.sanitize({ type: 'organ', organ: 'spleen' }));
 ok('body systems topic gets a real organ', M.specFor({ topic: { title: 'Human body systems', subject: 'science' } }).type === 'organ');
+
+// Grades 10–12: physics, chemistry and biology use the science models; AP
+// history and English get word cards, not a model read from their words.
+ok('a physics topic gets a science model', M.specFor({ topic: { title: 'Electric circuits', subject: 'physics' } }).type === 'circuit');
+ok('a biology topic gets a real organ', M.specFor({ topic: { title: 'The circulatory and respiratory systems', subject: 'biology' } }).type === 'organ');
+ok('an AP Biology unit gets a science model', M.specFor({ topic: { title: 'Cell structure and function', subject: 'ap', strand: 'AP Biology' } }).type !== 'cards');
+ok('an AP history unit gets cards', M.specFor({ topic: { title: 'The Civil War and Reconstruction', subject: 'ap', strand: 'AP US History' } }).type === 'cards');
+ok('a history lesson about an air force is not a physics force', M.specFor({ topic: { title: 'Global conflict in the twentieth century', subject: 'ap', strand: 'AP World History: Modern' }, lesson: { hook: 'War', beats: [{ say: 'The air force and the navy grew fast, and energy from oil moved armies.', board: 'Air force' }] }, step: 0 }).type === 'cards');
 
 global.document = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) };
 const THREE = stub(); const mat = () => stub();

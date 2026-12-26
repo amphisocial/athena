@@ -354,7 +354,7 @@
     return { type: 'triangle', name: names[0], sides: sidesOf(names[0]), angles: [], squares: /pythag|a²|a\^2/i.test(t), right: /right/i.test(t) };
   }
 
-  function fromText(raw, topicText) {
+  function fromTextAny(raw, topicText) {
     const t = norm(raw);
     if (!t.trim()) return null;
     const low = t.toLowerCase();
@@ -571,11 +571,21 @@
   // A topic's own model, for steps that name nothing specific
   // ======================================================================
   // In Spanish or French the topic keeps its English name as titleEn; models are picked from that.
+  const SUBJ = typeof module === 'object' && module.exports ? require('./subjects.js')
+    : (typeof self !== 'undefined' && self.BoardsySubjects) || null;
+  const familyOf = (subject, strand) => {
+    const s = String(subject || '').toLowerCase();
+    if (SUBJ) return s ? SUBJ.family(s, strand) : '';
+    return s === 'math' || s === 'science' ? s : (/^(physics|chemistry|biology)$/.test(s) ? 'science' : '');
+  };
   const english = (topic) => (topic && topic.titleEn ? Object.assign({}, topic, { title: topic.titleEn, strand: topic.strandEn || topic.strand }) : topic);
   function topicSpec(topic) {
     if (!topic) return { type: 'cards', terms: ['Pick a topic'] };
     topic = english(topic);
-    const subject = String(topic.subject || '').toLowerCase();
+    // Physics, chemistry and biology use the science models; history, English
+    // and the like ('other') get word cards, not a math or science model.
+    const subject = familyOf(topic.subject, topic.strand);
+    if (subject === 'other') return null;
     const T3 = (a, b, rule) => ({ type: 'triangles', a: { name: 'ABC', sides: a, angles: [] }, b: { name: 'DEF', sides: b, angles: [] }, rule });
     const mathRules = (has) => {
       if (has(/congruen|geometric theorem|prove.*(triang|geometr)|rigid (motion|transformation)|transformations? and congruence|construction/)) return T3([3, 4, 5], [3, 4, 5], 'congruent');
@@ -620,22 +630,22 @@
       if (has(/punnett|heredit|inherit|mendel|traits?|mutation|variation|reproduction/)) return { type: 'punnett', p1: 'Bb', p2: 'Bb' };
       if (has(/\bdna\b|\bgenes?\b|genetic|chromosome|protein|replication|biotech|crispr/)) return { type: 'dna' };
       if (has(/photosynth|plants get/)) return { type: 'photosynthesis', focus: '' };
-      if (has(/\bcells?\b|organelle|tissue|bacteri|microb|membrane|enzyme|mitosis|cell cycle/)) return { type: 'cell', kind: has(/plant/) ? 'plant' : 'animal', focus: '' };
+      if (has(/\bcells?\b|cellular|organelle|tissue|bacteri|microb|membrane|enzyme|mitosis|cell cycle/)) return { type: 'cell', kind: has(/plant/) ? 'plant' : 'animal', focus: '' };
       if (has(/human body|body systems?|\borgans?\b|homeostasis|anatomy|circulatory|respirat|digest|nervous|skelet|muscul|sensory|brain|feedback|excret|urinary/)) {
         const w = ORGAN_WORDS.find(([, re]) => has(re));
         const og = w ? { type: 'organ', organ: w[0], focus: '' } : { type: 'organ', organ: has(/sensory|senses|vision/) ? 'eye' : has(/nervous|feedback|homeostasis/) ? 'brain' : has(/digest/) ? 'intestine' : has(/excret|urinary/) ? 'kidney' : 'heart', focus: '' };
         return og;
       }
-      if (has(/ecosystem|food (chain|web)|habitat|trophic|energy flow|decomposer|cycling of matter/)) return { type: 'chain', items: ['sun', 'grass', 'rabbit', 'fox'] };
+      if (has(/ecosystem|ecolog|food (chain|web)|habitat|trophic|energy flow|decomposer|cycling of matter/)) return { type: 'chain', items: ['sun', 'grass', 'rabbit', 'fox'] };
       if (has(/pendulum|periodic motion|oscillat|harmonic/)) return { type: 'energy', kind: 'pendulum' };
       if (has(/\batom|subatomic|element|periodic table|isotope|electron|nuclear|nucleus/)) return { type: 'atom', element: 'C' };
       if (has(/acid|\bbases?\b|\bph\b|titration|buffer/)) return { type: 'molecule', formula: 'HCl' };
-      if (has(/chemical|molecule|compound|reaction|bond|formula|stoichiometr|\bmole\b|equilibrium|organic|oxidation|enthalpy|thermochem|conservation of mass/)) return { type: 'molecule', formula: has(/organic/) ? 'CH4' : 'H2O' };
-      if (has(/states? of matter|phase change|particle|gas law|density|mixture|solution|substance|matter/)) return { type: 'matter', state: has(/gas law/) ? 'gas' : has(/phase/) ? 'solid' : 'liquid' };
+      if (has(/chemical|chemistr|molecule|compound|reaction|bond|formula|stoichiometr|\bmole\b|equilibrium|organic|oxidation|enthalpy|thermochem|conservation of mass|\bkinetics\b/)) return { type: 'molecule', formula: has(/organic/) ? 'CH4' : 'H2O' };
+      if (has(/states? of matter|phase change|particle|gas law|ideal gas|thermodynamic|density|mixture|solution|substance|matter|fluid|buoyan|pressure/)) return { type: 'matter', state: has(/gas law|ideal gas|thermodynamic/) ? 'gas' : has(/phase/) ? 'solid' : 'liquid' };
       if (has(/season|tilt/)) return { type: 'space', kind: 'seasons' };
       if (has(/\bmoon|eclipse|day and night/)) return { type: 'space', kind: 'moon' };
       if (has(/planet|solar|orbit|gravit|\bstars?\b|stellar|\bsun\b|universe|galax|big bang|cosmic|exoplanet|relativity|astronom/)) return { type: 'space', kind: 'solar', focus: '' };
-      if (has(/water cycle|\bwater\b|weather|climate|atmospher|ocean|precipit/)) return { type: 'watercycle', focus: '' };
+      if (has(/water cycle|\bwater\b|weather|climate|global change|atmospher|ocean|precipit/)) return { type: 'watercycle', focus: '' };
       if (has(/earth|rock|plate|volcano|earthquake|erosion|geolog|mineral|hazard|tecton/)) return { type: 'earthlayers', focus: has(/plate|tecton|earthquake/) ? 'crust' : '' };
       if (has(/electric|circuit|current|charge|ohm|photoelectric|signal/)) return { type: 'circuit', kind: 'series', bulbs: has(/ohm/) ? 2 : 1, closed: true };
       if (has(/magnet|electromagnet|induction/)) return { type: 'magnet' };
@@ -673,6 +683,10 @@
     const topic = english(ctx && ctx.topic);
     const topicText = topic ? `${topic.title || ''} ${topic.strand || ''}` : '';
     const key = (s, from) => Object.assign({ key: `${s.type}:${JSON.stringify(s)}`, from }, s);
+    // History, English and the like: no math or science model read from words
+    // (a "force" in a history lesson isn't a physics force).
+    const wordy = topic && familyOf(topic.subject, topic.strand) === 'other';
+    const fromText = (raw, tt) => (wordy ? null : fromTextAny(raw, tt));
     if (ctx && ctx.answer && ctx.answer.a) {
       const s = fromText(ctx.answer.a, topicText); if (s) return key(s, 'answer');
     }
@@ -1702,5 +1716,5 @@
 {"type":"graph","fn":"2x+3"} | {"type":"triangles","a":{"name":"ABC","sides":[3,4,5]},"b":{"name":"DEF","sides":[3,4,5]},"rule":"sss|sas|asa|aas|hl|similar|congruent"} | {"type":"triangle","name":"ABC","sides":[3,4,5],"squares":true} | {"type":"angles","kind":"parallel|triangle|pair","values":[65]} | {"type":"fraction","parts":[[3,4],[1,2]]} | {"type":"percent","value":35} | {"type":"balance","left":"2x+3","right":"11"} | {"type":"numberline","points":[-3,2],"hop":[-3,2]} | {"type":"points","points":[[2,3],[-1,4]],"line":true} | {"type":"bars","values":[3,5,7],"mean":true} | {"type":"solid","shape":"cube|prism|cylinder|cone|sphere|pyramid","r":2,"h":5,"l":4,"w":3} | {"type":"circle","r":3,"show":"radius|diameter|circumference|area"} | {"type":"rect","w":6,"h":4,"show":"area|perimeter"} | {"type":"power","base":2,"exp":3} | {"type":"probability","kind":"coin|dice|spinner|marbles","counts":{"red":3,"blue":2}} | {"type":"ratio","a":3,"b":2} | {"type":"atom","element":"C"} | {"type":"molecule","formula":"H2O|CO2|O2|H2|N2|CH4|NH3|NaCl|HCl|O3|C6H12O6"} | {"type":"cell","kind":"plant|animal","focus":"nucleus|mitochondria|chloroplast|cell wall|membrane|vacuole"} | {"type":"photosynthesis","focus":"light|water|co2|oxygen|glucose"} | {"type":"watercycle","focus":"evaporation|condensation|precipitation|collection"} | {"type":"space","kind":"solar|moon|seasons|eclipse","focus":"mars"} | {"type":"forces","arrows":[{"dir":"right","size":10,"label":"push"}],"object":"box|car|ball"} | {"type":"circuit","kind":"series|parallel","bulbs":2,"closed":true} | {"type":"wave","kind":"transverse|longitudinal","focus":"amplitude|wavelength|frequency"} | {"type":"matter","state":"solid|liquid|gas"} | {"type":"chain","items":["grass","rabbit","fox"]} | {"type":"population","trait":"survive|chosen"} | {"type":"punnett","p1":"Bb","p2":"bb"} | {"type":"dna"} | {"type":"magnet"} | {"type":"earthlayers","focus":"crust|mantle|outer core|inner core"} | {"type":"energy","kind":"pendulum|coaster"} | {"type":"plant"} | {"type":"organ","organ":"heart|lungs|brain|kidney|liver|eye|intestine","focus":"left ventricle"} (a lifelike organ; focus is one of its parts, e.g. heart: right atrium, left atrium, right ventricle, left ventricle, septum, valves, aorta, pulmonary artery, pulmonary veins, vena cava, coronary arteries; lungs: trachea, bronchi, left lung, right lung; brain: frontal lobe, parietal lobe, temporal lobe, occipital lobe, cerebellum, brainstem; eye: cornea, iris, pupil, lens, retina, optic nerve)
 Leave "model" out when none of these fits the beat.`;
 
-  return { specFor, fromText, topicSpec, sanitize, relevant, build, mathOf, parseFn, linearOf, organOf, ORGANS, ORGAN_PARTS, TYPES, PROMPT, FITS };
+  return { specFor, fromText: fromTextAny, topicSpec, sanitize, relevant, build, mathOf, parseFn, linearOf, organOf, ORGANS, ORGAN_PARTS, TYPES, PROMPT, FITS };
 }));
