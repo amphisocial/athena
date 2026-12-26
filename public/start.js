@@ -163,8 +163,8 @@
     const row = (href, ico, title, sub, main) => `<a href="${esc(href)}"${main ? ' class="is-main"' : ''}><span class="st-ico" aria-hidden="true">${ico}</span><span>${esc(title)}<small>${esc(sub)}</small></span></a>`;
     const learn = row(`/learn?t=${encodeURIComponent(t.id)}`, '🦉', P.role === 'parent' ? 'Have Athena explain it' : 'Learn it with Athena', 'A short lesson with a picture you can play with', P.role === 'student');
     const cards = row(practiceUrl('flashcards', t.id), '🃏', 'Flashcards', P.role === 'teacher' ? 'Flip, print, or turn into slides' : 'Flip through the key ideas');
-    const quiz = row(practiceUrl('questions', t.id, lv), '✅', P.role === 'student' ? 'Quiz me' : 'Practice questions', `${cap(level)} questions with answers explained`, P.role === 'parent');
-    const word = row(practiceUrl('word', t.id, lv), '📝', 'Word problems', `${cap(level)} real-life problems with steps`);
+    const quiz = row(practiceUrl('questions', t.id, lv), '✅', P.role === 'student' ? 'Quiz me' : 'Practice questions', `${levelText(level)} questions with answers explained`, P.role === 'parent');
+    const word = row(practiceUrl('word', t.id, lv), '📝', 'Word problems', `${levelText(level)} real-life problems with steps`);
     const test = row(practiceUrl('test', t.id, { level: 'mixed', n: '12' }), '🖨️', P.role === 'teacher' ? 'Test or handout' : 'Printable test', 'Easy to hard, print it or save as PDF', P.role === 'teacher');
     const parts = P.role === 'student' ? [learn, cards, quiz, word]
       : P.role === 'parent' ? [quiz, cards, word, learn, test]
@@ -174,6 +174,7 @@
   }
 
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const levelText = (l) => (l === 'hard' ? 'Hard, SAT-style' : cap(l));
 
   // ---- several topics -> one test or quiz -------------------------------------------
   async function openMulti(kind) {

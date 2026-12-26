@@ -597,7 +597,7 @@ function cleanCard(card, index, format) {
   const DIFFICULTIES = new Set(['easy', 'medium', 'hard']);
   const base = {
     id: id('card'),
-    front: front.slice(0, 500),
+    front: front.slice(0, 900),
     back: back.slice(0, type === 'slide' ? 2400 : 1200) || 'Review the source material and add your answer here.',
     type,
     choices: type === 'slide' ? [] : choices,

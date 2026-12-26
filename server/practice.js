@@ -27,9 +27,18 @@ function cleanRequest(body) {
 const LEVEL_WORDS = {
   easy: 'EASY: one step, recall and direct use of the idea, small friendly numbers.',
   medium: 'MEDIUM: two steps, apply the idea in a slightly new situation, with the kind of numbers the topic is about.',
-  hard: 'HARD: at least three steps, or a deeper why-question. Use the harder numbers the topic is about (fractions, decimals, negatives) where they fit. No one-step problems. Still fair for the grade.',
-  mixed: 'MIXED: about a third easy, a third medium and a third hard, easiest first.'
+  hard: 'HARD, written like a hard SAT question but using only what this grade has learned.',
+  mixed: 'MIXED: about a third easy, a third medium and a third hard, easiest first. Write the hard ones like hard SAT questions: context to read, linked steps, and wrong choices from real mistakes.'
 };
+
+// What makes a Hard item feel like the SAT, by subject.
+function satStyle(subject) {
+  const common = ' Every wrong choice must be the answer a student gets from a real mistake: a skipped step, the wrong operation, or answering a different question than the one asked. No trick wording, and nothing beyond this grade.';
+  if (subject === 'math') {
+    return ' SAT style for math: give context to read carefully (a short real situation, or a small table of values written in the text). It takes two or three linked steps and one idea to notice, not long arithmetic. Sometimes ask for something the student has to reason toward, like an expression, "which of these must be true", or the value of a combination such as x + y. Use the numbers the topic is about (fractions, decimals, negatives).' + common;
+  }
+  return ' SAT style for this subject: give a short passage, an experiment or a small data table written in the text, and ask which conclusion, claim or reason it best supports, or what would happen next. The student has to use the evidence given, not just recall a fact.' + common;
+}
 
 function buildPrompt(topics, req) {
   const t0 = topics[0];
@@ -39,6 +48,9 @@ function buildPrompt(topics, req) {
   const head = `You write practice for ${who}.\nTopic${topics.length > 1 ? 's' : ''}:\n${list}\n${background}`;
   const n = req.count;
   const levelRule = req.level === 'mixed' ? '' : ` Every item must be ${req.level.toUpperCase()}: set "level" to "${req.level}" on each, and do not slip in easier items.`;
+  const sat = req.level === 'hard' || req.level === 'mixed' ? satStyle(t0.subject) : '';
+  const qWords = req.level === 'hard' ? 80 : 40;
+  const wWords = req.level === 'hard' ? 90 : 60;
   const focus = ' Each item must practise the topic as it is named (if the topic says fractions, use fractions), not an easier skill from an earlier grade.';
   if (req.kind === 'flashcards') {
     return `${head}
@@ -48,16 +60,16 @@ Return JSON only: {"title": "short set title", "items": [{"front": "...", "back"
   }
   if (req.kind === 'word') {
     return `${head}
-Write ${n} word problems set in real life a ${who.replace(' students', '')} student knows (school, sports, shopping, cooking, travel, games). ${LEVEL_WORDS[req.level]}${levelRule}${focus}
+Write ${n} word problems set in real life a ${who.replace(' students', '')} student knows (school, sports, shopping, cooking, travel, games). ${LEVEL_WORDS[req.level]}${levelRule}${sat}${focus}
 For each problem, first work it out yourself in 2 to 5 short steps, then write 4 answer choices: the correct result and three wrong results from common mistakes. The last step must state the correct result, and "answer" must be copied exactly from that choice.
 
-Return JSON only: {"title": "short set title", "items": [{"q": "the problem (max 60 words)", "steps": ["step 1", "step 2"], "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "why": "one sentence on the key idea", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
+Return JSON only: {"title": "short set title", "items": [{"q": "the problem (max ${wWords} words)", "steps": ["step 1", "step 2"], "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "why": "one sentence on the key idea", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
   }
   return `${head}
-Write ${n} multiple-choice questions. ${LEVEL_WORDS[req.level]}${levelRule}${focus}${topics.length > 1 ? ' Spread the questions across the topics.' : ''}
+Write ${n} multiple-choice questions. ${LEVEL_WORDS[req.level]}${levelRule}${sat}${focus}${topics.length > 1 ? ' Spread the questions across the topics.' : ''}
 For each question, first work out the correct answer yourself, then write 4 choices: the correct one and three wrong ones from mistakes students really make. "answer" must be copied exactly from the correct choice.
 
-Return JSON only: {"title": "short set title", "items": [{"q": "the question (max 40 words)", "why": "one sentence on why the answer is right", "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
+Return JSON only: {"title": "short set title", "items": [{"q": "the question (max ${qWords} words)", "why": "one sentence on why the answer is right", "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
 }
 
 function safeJson(text) {
@@ -98,7 +110,7 @@ function normalize(payload, topics, req) {
       if (choices.length < 2 || !Number.isInteger(answer) || answer < 0 || answer >= choices.length) return null;
       if (new Set(choices.map((c) => c.toLowerCase())).size !== choices.length) return null;
       const out = {
-        q: clip(it.q || it.question, 600),
+        q: clip(it.q || it.question, 900),
         choices,
         answer,
         why: clip(it.why || it.explanation, 400),
@@ -197,7 +209,7 @@ function toCards(kind, items) {
     const steps = Array.isArray(it.steps) && it.steps.length ? `Steps: ${it.steps.join(' → ')}. ` : '';
     return {
       type: 'quiz',
-      front: clip(it.q, 500),
+      front: clip(it.q, 900),
       choices,
       back: choices[it.answer] || '',
       explanation: clip(`${steps}${it.why || ''}`, 1200),
