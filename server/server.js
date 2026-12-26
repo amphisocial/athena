@@ -3048,6 +3048,7 @@ app.post('/api/practice/save', requireUser, async (req, res) => {
 app.get('/start', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'start.html')));
 app.get('/practice', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'practice.html')));
 app.get('/world', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'world.html')));
+app.get('/theater', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'theater.html')));
 app.get('/learn', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'learn.html')));
 app.get('/teach', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'teach.html')));
 
@@ -3608,6 +3609,11 @@ const boardWss = attachBoardWebSocket(httpServer, {
 const { attachLessonWebSocket } = require('./lesson-live');
 const lessonWss = attachLessonWebSocket(httpServer, { getUserFromCookieHeader, readStore, writeStore, emailOnRoster, nowIso });
 
+// Live classes in the 3D theater (/theater): a host drives Athena's lesson and
+// students join with a short code. Rooms live in memory only.
+const { attachTheaterWebSocket } = require('./theater-live');
+const theaterWss = attachTheaterWebSocket(httpServer, { lookupTopic: (id) => (id ? tutorTopic(id).catch(() => null) : Promise.resolve(null)) });
+
 // Single upgrade router. Both WebSocketServers run in noServer mode, so exactly
 // one 'upgrade' listener lives on the HTTP server and dispatches by path. This
 // replaces the old per-server { server, path } wiring where each server added
@@ -3621,7 +3627,8 @@ httpServer.on('upgrade', (req, socket, head) => {
 
   const target = pathname === '/ws/board' ? boardWss
     : pathname === '/ws/lesson' ? lessonWss
-      : null;
+      : pathname === '/ws/theater' ? theaterWss
+        : null;
   if (!target) { socket.destroy(); return; }
 
   target.handleUpgrade(req, socket, head, (ws) => target.emit('connection', ws, req));

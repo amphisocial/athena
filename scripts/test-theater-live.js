@@ -1,0 +1,117 @@
+// Live classes in the 3D theater (server/theater-live.js), over real WebSockets:
+// a host starts a class, students join with the code, and the host's steps,
+// pen marks and room reach them. Names reach the host only.
+const http = require('http');
+const WebSocket = require('ws');
+const { attachTheaterWebSocket, cleanName } = require('../server/theater-live');
+
+let pass = 0; let fail = 0;
+const ok = (name, cond) => { if (cond) pass++; else fail++; console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}`); };
+const TOPICS = { 'm7-a': { id: 'm7-a', title: 'Unit rates with fractions', grade: 7, subject: 'math', strand: 'Ratios' } };
+
+const server = http.createServer();
+const wss = attachTheaterWebSocket(server, { lookupTopic: async (id) => TOPICS[id] || null });
+server.on('upgrade', (req, socket, head) => {
+  if (new URL(req.url, 'http://x').pathname !== '/ws/theater') { socket.destroy(); return; }
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+});
+
+function client(query) {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/ws/theater?${new URLSearchParams(query)}`);
+    const c = { ws, msgs: [], closed: null };
+    ws.on('message', (d) => c.msgs.push(JSON.parse(String(d))));
+    ws.on('close', (code, reason) => { c.closed = { code, reason: String(reason) }; });
+    ws.on('open', () => resolve(c));
+    ws.on('error', () => {});
+    c.send = (m) => ws.send(JSON.stringify(m));
+    c.last = (type) => c.msgs.filter((m) => m.type === type).pop();
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+server.listen(0, async () => {
+  try {
+    const bad = await client({ host: '1', t: 'nope' });
+    await wait(100);
+    ok('a class needs a real topic', bad.closed && bad.closed.code === 4004);
+
+    const host = await client({ host: '1', t: 'm7-a', room: 'theater' });
+    await wait(100);
+    const hs = host.last('sync');
+    ok('the host gets a 6-character code and a private token', hs && /^[A-Z2-9]{6}$/.test(hs.code) && hs.token && hs.token.length >= 32 && hs.topic.id === 'm7-a');
+
+    const noName = await client({ code: hs.code, name: '' });
+    await wait(100);
+    ok('joining needs a name', noName.closed && noName.closed.code === 4002);
+    const wrong = await client({ code: 'ZZZZZZ', name: 'Maya' });
+    await wait(100);
+    ok('a wrong code is turned away', wrong.closed && wrong.closed.code === 4004);
+
+    host.send({ type: 'state', beat: 1, playing: true, room: 'classroom' });
+    host.send({ type: 'stroke', beat: 1, color: '#e11d48', pts: [[0.1, 0.1], [0.5, 2]] });
+    await wait(100);
+    const maya = await client({ code: hs.code.toLowerCase(), name: '  Maya <b>  ' });
+    await wait(100);
+    const ms = maya.last('sync');
+    ok('a student joins and gets the step, the room and the pen marks so far', ms && ms.role === 'student' && ms.state.beat === 1 && ms.state.playing === true && ms.state.room === 'classroom' && ms.strokes.length === 1);
+    ok('pen points are kept on the board', ms.strokes[0].pts[1][1] === 1);
+    ok('students get a seat but no token', typeof ms.seat === 'number' && !ms.token);
+    const leo = await client({ code: hs.code, name: 'Leo' });
+    await wait(100);
+    const hp = host.last('presence');
+    ok('the host sees names', hp.count === 2 && hp.roster.map((r) => r.name).sort().join() === 'Leo,Maya b');
+    const mp = maya.last('presence');
+    ok('students see a count and seats, never names', mp.count === 2 && !mp.roster && !JSON.stringify(maya.msgs).includes('Leo'));
+
+    host.send({ type: 'state', beat: 2, playing: false, reveal: true, room: 'theater' });
+    host.send({ type: 'stroke', beat: 2, color: 'red; x', pts: [[0.2, 0.2], [0.3, 0.3]] });
+    await wait(100);
+    ok("the host's step reaches every student", leo.last('state').beat === 2 && leo.last('state').reveal === true && maya.last('state').room === 'theater');
+    ok('pen marks reach students, with a safe color', leo.last('stroke').color === '#e11d48');
+    host.send({ type: 'clear', beat: 2 });
+    await wait(80);
+    ok('clearing the board reaches students', leo.last('clear').beat === 2);
+
+    maya.send({ type: 'state', beat: 5, playing: true });
+    await wait(80);
+    ok('students cannot drive the lesson', leo.last('state').beat === 2);
+
+    maya.send({ type: 'hand', text: 'Why flip it?' });
+    maya.send({ type: 'hand', text: 'again' });
+    await wait(100);
+    const hands = host.msgs.filter((m) => m.type === 'hand');
+    ok('a raised hand reaches the host only, once per few seconds', hands.length === 1 && hands[0].text === 'Why flip it?' && hands[0].name === 'Maya b' && !leo.msgs.some((m) => m.type === 'hand'));
+    leo.send({ type: 'react', emoji: '👏' });
+    leo.send({ type: 'react', emoji: '<script>' });
+    await wait(100);
+    ok('reactions reach everyone, only from the set list', maya.msgs.filter((m) => m.type === 'react').length === 1 && host.last('react').emoji === '👏');
+
+    // The host reloads: the token brings them back to the same room.
+    host.ws.close();
+    await wait(100);
+    const back = await client({ host: '1', code: hs.code, token: hs.token });
+    await wait(100);
+    ok('the host can come back with the token', back.last('sync') && back.last('sync').code === hs.code && back.last('sync').state.beat === 2);
+    const thief = await client({ host: '1', code: hs.code, token: 'x'.repeat(hs.token.length) });
+    await wait(100);
+    ok('a wrong token cannot take over the class', thief.closed && thief.closed.code === 4004);
+
+    const roster = back.last('presence').roster;
+    back.send({ type: 'kick', id: roster.find((r) => r.name === 'Leo').id });
+    await wait(100);
+    ok('the host can remove a student', leo.closed && leo.closed.code === 4008);
+    const leo2 = await client({ code: hs.code, name: 'leo' });
+    await wait(100);
+    ok('a removed student cannot rejoin with the same name', leo2.closed && leo2.closed.code === 4008);
+
+    back.send({ type: 'end' });
+    await wait(150);
+    ok('ending the class tells students and closes the room', maya.msgs.some((m) => m.type === 'ended') && maya.closed && wss.roomCount() === 0);
+    ok('names are cleaned', cleanName('  a\u0000b <c>  ') === 'ab c' && cleanName('x'.repeat(90)).length === 40);
+  } catch (e) {
+    console.error(e); fail++;
+  }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+});

@@ -224,6 +224,7 @@ body.is-present .lx-help { grid-template-columns: auto; justify-content: start; 
 .tx-lesson { background: var(--teal); }
 .tx-cards { background: var(--green); }
 .tx-quiz { background: var(--orange); }
+.tx-theater { background: #7c3aed; }
 .tx-share { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; }
 .tx-share img { width: 96px; height: 96px; border-radius: 8px; border: 1px solid var(--line); }
 .tx-share p { margin: 0 0 8px; font-size: .9rem; color: var(--ink-2); }

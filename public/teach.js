@@ -47,6 +47,7 @@
     $('#sheetTitle').textContent = t.title;
     $('#sheetSub').textContent = `Grade ${pref.grade} · ${t.strand}`;
     $('#actLesson').href = `/learn?t=${encodeURIComponent(t.id)}&present=1`;
+    $('#actTheater').href = `/theater?t=${encodeURIComponent(t.id)}&live=1`;
     const make = (format) => {
       const q = new URLSearchParams({ subject: pref.subject === 'science' ? 'Science' : 'Math', grade: String(pref.grade), topic: t.title, topicId: t.id, format });
       return `/app?${q.toString()}`;

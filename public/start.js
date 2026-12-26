@@ -170,9 +170,11 @@
     const quiz = row(practiceUrl('questions', t.id, lv), '✅', P.role === 'student' ? 'Quiz me' : 'Practice questions', `${levelText(level)} questions with answers explained`, P.role === 'parent');
     const word = row(practiceUrl('word', t.id, lv), '📝', 'Word problems', `${levelText(level)} real-life problems with steps`);
     const test = row(practiceUrl('test', t.id, { level: 'mixed', n: '12' }), '🖨️', P.role === 'teacher' ? 'Test or handout' : 'Printable test', 'Easy to hard, print it or save as PDF', P.role === 'teacher');
-    const parts = P.role === 'student' ? [learn, cards, quiz, word]
-      : P.role === 'parent' ? [quiz, cards, word, learn, test]
-        : [test, cards, quiz, word, learn];
+    const theater = row(`/theater?t=${encodeURIComponent(t.id)}${P.role === 'teacher' ? '&live=1' : ''}`, '🎭', P.role === 'teacher' ? 'Teach it live in 3D' : 'Watch it in 3D',
+      P.role === 'teacher' ? 'Athena explains on a big stage, your class joins with a code' : 'Sit in the theater while Athena explains on a big stage');
+    const parts = P.role === 'student' ? [learn, theater, cards, quiz, word]
+      : P.role === 'parent' ? [quiz, cards, word, learn, theater, test]
+        : [test, cards, quiz, word, learn, theater];
     $('#sheetActions').innerHTML = parts.join('');
     $('#levelRow').hidden = false;
   }
@@ -258,6 +260,16 @@
   }
 
   wire();
-  const wantsChange = new URLSearchParams(location.search).get('change') === '1';
-  if (P && P.role && Array.isArray(P.grades) && P.grades.length && !wantsChange) home(); else askRole();
+  const qs = new URLSearchParams(location.search);
+  const wantsChange = qs.get('change') === '1';
+  const hasGrades = P && P.role && Array.isArray(P.grades) && P.grades.length;
+  if (qs.get('pick') === '1') {
+    // The Boardsy logo on every page lands here: skip what we already know
+    // (who they are, then their grades) and ask the next thing, ending at the
+    // subject. Picking a subject then opens the topics as usual.
+    if (P && P.role) {
+      draft = { role: P.role, grades: hasGrades ? P.grades.slice() : [], subject: P.subject || 'math' };
+      if (hasGrades) askSubject(); else if (P.role === 'student') askMode(); else askGrade();
+    } else askRole();
+  } else if (hasGrades && !wantsChange) home(); else askRole();
 })();
