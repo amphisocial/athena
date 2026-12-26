@@ -353,7 +353,160 @@
     ['Study a lesson | Boardsy', 'Estudia una lección | Boardsy', 'Étudie une leçon | Boardsy'],
     ['Pick your language', 'Elige tu idioma', 'Choisis ta langue'],
     ['Language', 'Idioma', 'Langue'],
-    ['Start over from the first question', 'Empezar de nuevo desde la primera pregunta', 'Recommencer depuis la première question']
+    ['Start over from the first question', 'Empezar de nuevo desde la primera pregunta', 'Recommencer depuis la première question'],
+    // 3D model captions and picture cards
+    ["🌐 Language", "🌐 Idioma", "🌐 Langue"],
+    ["CO₂ + water + light → glucose + O₂", "CO₂ + agua + luz → glucosa + O₂", "CO₂ + eau + lumière → glucose + O₂"],
+    ["CO₂ in", "entra CO₂", "CO₂ entre"],
+    ["O₂ out", "sale O₂", "O₂ sort"],
+    ["water in", "entra agua", "l’eau entre"],
+    ["sunlight", "luz solar", "lumière du soleil"],
+    ["glucose", "glucosa", "glucose"],
+    ["water", "agua", "eau"],
+    ["carbon dioxide", "dióxido de carbono", "dioxyde de carbone"],
+    ["oxygen gas", "oxígeno", "dioxygène"],
+    ["hydrogen gas", "hidrógeno", "dihydrogène"],
+    ["nitrogen gas", "nitrógeno", "diazote"],
+    ["methane", "metano", "méthane"],
+    ["ammonia", "amoníaco", "ammoniac"],
+    ["table salt", "sal de mesa", "sel de table"],
+    ["hydrogen chloride", "cloruro de hidrógeno", "chlorure d’hydrogène"],
+    ["ozone", "ozono", "ozone"],
+    ["Atom", "Átomo", "Atome"],
+    ["Hydrogen", "Hidrógeno", "Hydrogène"],
+    ["Helium", "Helio", "Hélium"],
+    ["Lithium", "Litio", "Lithium"],
+    ["Beryllium", "Berilio", "Béryllium"],
+    ["Boron", "Boro", "Bore"],
+    ["Carbon", "Carbono", "Carbone"],
+    ["Nitrogen", "Nitrógeno", "Azote"],
+    ["Oxygen", "Oxígeno", "Oxygène"],
+    ["Fluorine", "Flúor", "Fluor"],
+    ["Neon", "Neón", "Néon"],
+    ["Sodium", "Sodio", "Sodium"],
+    ["Magnesium", "Magnesio", "Magnésium"],
+    ["Aluminum", "Aluminio", "Aluminium"],
+    ["Silicon", "Silicio", "Silicium"],
+    ["Phosphorus", "Fósforo", "Phosphore"],
+    ["Sulfur", "Azufre", "Soufre"],
+    ["Chlorine", "Cloro", "Chlore"],
+    ["Argon", "Argón", "Argon"],
+    ["Potassium", "Potasio", "Potassium"],
+    ["Calcium", "Calcio", "Calcium"],
+    ["Gas: far apart, moving fast", "Gas: muy separadas, se mueven rápido", "Gaz : très écartées, elles bougent vite"],
+    ["Liquid: close, but they slide past", "Líquido: juntas, pero se deslizan", "Liquide : proches, mais elles glissent"],
+    ["Solid: packed tight, they only jiggle", "Sólido: muy apretadas, solo vibran", "Solide : serrées, elles ne font que vibrer"],
+    ["Plant cell", "Célula vegetal", "Cellule végétale"],
+    ["Animal cell", "Célula animal", "Cellule animale"],
+    ["nucleus", "núcleo", "noyau"],
+    ["mitochondria", "mitocondria", "mitochondrie"],
+    ["chloroplast", "cloroplasto", "chloroplaste"],
+    ["cell wall", "pared celular", "paroi cellulaire"],
+    ["membrane", "membrana", "membrane"],
+    ["vacuole", "vacuola", "vacuole"],
+    ["ribosome", "ribosoma", "ribosome"],
+    ["cytoplasm", "citoplasma", "cytoplasme"],
+    ["DNA: a twisted ladder of base pairs", "ADN: una escalera torcida de pares de bases", "ADN : une échelle torsadée de paires de bases"],
+    ["breeders pick the trait they want", "los criadores eligen el rasgo que quieren", "les éleveurs choisissent le caractère voulu"],
+    ["the trait that helps survival spreads", "el rasgo que ayuda a sobrevivir se extiende", "le caractère qui aide à survivre se répand"],
+    ["green beetles hide on leaves", "los escarabajos verdes se esconden en las hojas", "les scarabées verts se cachent sur les feuilles"],
+    ["Earth's layers", "Capas de la Tierra", "Couches de la Terre"],
+    ["crust", "corteza", "croûte"],
+    ["mantle", "manto", "manteau"],
+    ["outer core", "núcleo externo", "noyau externe"],
+    ["inner core", "núcleo interno", "noyau interne"],
+    ["The solar system", "El sistema solar", "Le système solaire"],
+    ["Mercury", "Mercurio", "Mercure"],
+    ["Venus", "Venus", "Vénus"],
+    ["Earth", "Tierra", "Terre"],
+    ["Mars", "Marte", "Mars"],
+    ["Jupiter", "Júpiter", "Jupiter"],
+    ["Saturn", "Saturno", "Saturne"],
+    ["Uranus", "Urano", "Uranus"],
+    ["Neptune", "Neptuno", "Neptune"],
+    ["Earth is tilted 23.5°: seasons", "La Tierra está inclinada 23,5°: estaciones", "La Terre est inclinée de 23,5° : les saisons"],
+    ["eclipse: Sun, Earth and Moon line up", "eclipse: el Sol, la Tierra y la Luna se alinean", "éclipse : le Soleil, la Terre et la Lune s’alignent"],
+    ["moon phases", "fases de la Luna", "phases de la Lune"],
+    ["new moon", "luna nueva", "nouvelle lune"],
+    ["full moon", "luna llena", "pleine lune"],
+    ["first quarter", "cuarto creciente", "premier quartier"],
+    ["third quarter", "cuarto menguante", "dernier quartier"],
+    ["waxing crescent", "luna creciente", "premier croissant"],
+    ["waning crescent", "luna menguante", "dernier croissant"],
+    ["waxing gibbous", "gibosa creciente", "gibbeuse croissante"],
+    ["waning gibbous", "gibosa menguante", "gibbeuse décroissante"],
+    ["The water cycle", "El ciclo del agua", "Le cycle de l’eau"],
+    ["evaporation", "evaporación", "évaporation"],
+    ["condensation", "condensación", "condensation"],
+    ["precipitation", "precipitación", "précipitations"],
+    ["collection", "acumulación", "ruissellement"],
+    ["balanced forces: no change in motion", "fuerzas equilibradas: el movimiento no cambia", "forces équilibrées : le mouvement ne change pas"],
+    ["energy changes form, the total stays the same", "la energía cambia de forma, el total no cambia", "l’énergie change de forme, le total reste le même"],
+    ["high = more potential, low = more kinetic", "arriba = más potencial, abajo = más cinética", "en haut = plus potentielle, en bas = plus cinétique"],
+    ["energy flows along the arrows", "la energía fluye por las flechas", "l’énergie suit les flèches"],
+    ["KE", "EC", "Ec"],
+    ["PE", "EP", "Ep"],
+    ["amplitude", "amplitud", "amplitude"],
+    ["wavelength", "longitud de onda", "longueur d’onde"],
+    ["crest", "cresta", "crête"],
+    ["trough", "valle", "creux"],
+    ["compression", "compresión", "compression"],
+    ["rarefaction", "rarefacción", "raréfaction"],
+    ["frequency: waves per second", "frecuencia: ondas por segundo", "fréquence : ondes par seconde"],
+    ["sound: a longitudinal wave", "sonido: una onda longitudinal", "son : une onde longitudinale"],
+    ["field lines run from N to S", "las líneas de campo van de N a S", "les lignes de champ vont de N à S"],
+    ["series circuit · switch closed", "circuito en serie · interruptor cerrado", "circuit en série · interrupteur fermé"],
+    ["series circuit · switch open", "circuito en serie · interruptor abierto", "circuit en série · interrupteur ouvert"],
+    ["parallel circuit · switch closed", "circuito en paralelo · interruptor cerrado", "circuit en dérivation · interrupteur fermé"],
+    ["parallel circuit · switch open", "circuito en paralelo · interruptor abierto", "circuit en dérivation · interrupteur ouvert"],
+    ["SSS: all 3 sides match", "LLL: los 3 lados son iguales", "CCC : les 3 côtés sont égaux"],
+    ["SAS: 2 sides and the angle between", "LAL: 2 lados y el ángulo entre ellos", "CAC : 2 côtés et l’angle entre eux"],
+    ["ASA: 2 angles and the side between", "ALA: 2 ángulos y el lado entre ellos", "ACA : 2 angles et le côté entre eux"],
+    ["AAS: 2 angles and a side", "AAL: 2 ángulos y un lado", "AAC : 2 angles et un côté"],
+    ["HL: hypotenuse and a leg", "HC: hipotenusa y un cateto", "HC : hypoténuse et un côté"],
+    ["Congruent: same size, same shape", "Congruentes: mismo tamaño, misma forma", "Isométriques : même taille, même forme"],
+    ["Congruent", "Congruentes", "Isométriques"],
+    ["corresponding angles match", "los ángulos correspondientes son iguales", "les angles correspondants sont égaux"],
+    ["each face: 1/6", "cada cara: 1/6", "chaque face : 1/6"],
+    ["heads ½ · tails ½", "cara ½ · cruz ½", "pile ½ · face ½"],
+    ["red", "rojo", "rouge"],
+    ["blue", "azul", "bleu"],
+    ["green", "verde", "vert"],
+    ["yellow", "amarillo", "jaune"],
+    ["purple", "morado", "violet"],
+    ["orange", "naranja", "orange"],
+    ["test, learn, improve", "prueba, aprende, mejora", "teste, apprends, améliore"],
+    ["sun", "sol", "soleil"],
+    ["grass", "pasto", "herbe"],
+    ["rabbit", "conejo", "lapin"],
+    ["fox", "zorro", "renard"],
+    ["plants", "plantas", "plantes"],
+    ["plant", "planta", "plante"],
+    ["tree", "árbol", "arbre"],
+    ["mouse", "ratón", "souris"],
+    ["deer", "venado", "cerf"],
+    ["insect", "insecto", "insecte"],
+    ["frog", "rana", "grenouille"],
+    ["snake", "serpiente", "serpent"],
+    ["bird", "pájaro", "oiseau"],
+    ["hawk", "halcón", "faucon"],
+    ["owl", "búho", "chouette"],
+    ["fish", "pez", "poisson"],
+    ["mushroom", "hongo", "champignon"],
+    ["bacteria", "bacterias", "bactéries"],
+    ["decomposers", "descomponedores", "décomposeurs"],
+    ["heart", "corazón", "cœur"],
+    ["lungs", "pulmones", "poumons"],
+    ["brain", "cerebro", "cerveau"],
+    ["stomach", "estómago", "estomac"],
+    ["bones", "huesos", "os"],
+    ["muscles", "músculos", "muscles"],
+    ["blood", "sangre", "sang"],
+    ["define", "definir", "définir"],
+    ["design", "diseñar", "concevoir"],
+    ["build", "construir", "construire"],
+    ["test", "probar", "tester"],
+    ["improve", "mejorar", "améliorer"]
   ];
 
   // Lines with names or numbers in them. Each: [pattern, Spanish, French].
@@ -405,7 +558,26 @@
     [/^Remove (.+)$/, 'Quitar a $1', 'Retirer $1'],
     [/^(.+) \| Learn with Athena$/, '$1 | Aprende con Atenea', '$1 | Apprends avec Athéna'],
     [/^← (.+)$/, '← {1}', '← {1}'],
-    [/^(?:Hello|Hi)! ?$/, '¡Hola!', 'Salut !']
+    [/^(?:Hello|Hi)! ?$/, '¡Hola!', 'Salut !'],
+    // 3D model captions
+    [/^([\d.]+)% = ([\d.]+) out of 100$/, "$1% = $2 de 100", "$1 % = $2 sur 100"],
+    [/^(\d+) protons · (\d+) neutrons · (\d+) electrons$/, "$1 protones · $2 neutrones · $3 electrones", "$1 protons · $2 neutrons · $3 électrons"],
+    [/^([A-Z][a-z]+) \(([A-Z][a-z]?)\)$/, "{1} ($2)", "{1} ($2)"],
+    [/^Plant cell · (.+)$/, "Célula vegetal · {1}", "Cellule végétale · {1}"],
+    [/^Animal cell · (.+)$/, "Célula animal · {1}", "Cellule animale · {1}"],
+    [/^(\S+) × (\S+): (\d)\/4 show the dominant trait$/, "$1 × $2: $3/4 muestran el rasgo dominante", "$1 × $2 : $3/4 montrent le caractère dominant"],
+    [/^for every ([\d.]+), there are ([\d.]+)$/, "por cada $1, hay $2", "pour $1, il y en a $2"],
+    [/^gen (\d+)$/, "gen. $1", "gén. $1"],
+    [/^keep it balanced → x = (.+)$/, "mantén el equilibrio → x = $1", "garde l’équilibre → x = $1"],
+    [/^mean = (.+)$/, "media = $1", "moyenne = $1"],
+    [/^slope = (.+)$/, "pendiente = $1", "pente = $1"],
+    [/^length (.+)$/, "longitud $1", "longueur $1"],
+    [/^net force ([\d.]+) N to the right$/, "fuerza neta de $1 N hacia la derecha", "force nette de $1 N vers la droite"],
+    [/^net force ([\d.]+) N to the left$/, "fuerza neta de $1 N hacia la izquierda", "force nette de $1 N vers la gauche"],
+    [/^each colour: (.+)$/, "cada color: $1", "chaque couleur : $1"],
+    [/^Similar: scale × (.+)$/, "Semejantes: escala × $1", "Semblables : échelle × $1"],
+    [/^Practice: (.+)$/, "Práctica: $1", "Exercices : $1"],
+    [/^(\S+) · ([a-z][a-z ]+)$/, "$1 · {2}", "$1 · {2}"]
   ];
 
   const idx = { es: 1, fr: 2 };
@@ -428,6 +600,9 @@
         .replace(/\$(\d)/g, (_, n) => m[Number(n)] || '');
       return lead + out + tail;
     }
+    // A label with an icon in front, like "🌐 Language": translate the words, keep the icon.
+    const icon = core.match(/^([^\p{L}\p{N}]+)(\p{L}.*)$/u);
+    if (icon) { const t = tr(icon[2], L); if (t !== icon[2]) return lead + icon[1] + t + tail; }
     return raw;
   }
 
@@ -446,7 +621,9 @@
     if (t !== n.nodeValue) n.nodeValue = t;
   }
   function doAttrs(el) {
-    if (skipEl(el)) return;
+    // A text box's own words stay as typed, but its hint (placeholder) is translated;
+    // a picture's name (an svg's aria-label) is translated too.
+    if (skipEl(/^(TEXTAREA|svg)$/i.test(el.nodeName) ? el.parentNode : el)) return;
     ATTRS.forEach((a) => { const v = el.getAttribute(a); if (v) { const t = tr(v); if (t !== v) el.setAttribute(a, t); } });
   }
   function apply(root) {
@@ -476,12 +653,11 @@
   }
 
   // Words drawn on the 3D boards and door signs (canvas): known phrases, steps and grades only.
-  const SAFE_CANVAS = /^(Grade \d+((?: ·)? (Math|Science))?|Step \d+ of \d+|Question \d+ of \d+)$/;
   function trCanvas(t) {
     if (typeof t !== 'string' || !/[A-Za-z]/.test(t)) return t;
-    const core = t.trim();
-    if (MAP[current] && MAP[current].has(core)) return tr(t);
-    return SAFE_CANVAS.test(core) ? tr(t) : t;
+    // Board and sign text: known lines and the patterns (like "Grade 10 · Congruence")
+    // are translated; anything else (math, lesson words) is drawn as given.
+    return tr(t);
   }
   if (current !== 'en' && window.CanvasRenderingContext2D) {
     const C = window.CanvasRenderingContext2D.prototype;

@@ -119,6 +119,8 @@
     C6H12O6: { name: 'glucose', ring: true }
   };
   const MOLECULE_WORDS = { water: 'H2O', 'carbon dioxide': 'CO2', methane: 'CH4', ammonia: 'NH3', 'table salt': 'NaCl', 'sodium chloride': 'NaCl', glucose: 'C6H12O6', ozone: 'O3' };
+  // Captions follow the language picked on the site (English stays as written).
+  const say = (s) => { const t = String(s == null ? '' : s); try { return typeof window !== 'undefined' && window.BoardsyI18n ? window.BoardsyI18n.tr(t) : t; } catch (_) { return t; } };
   const ORGANELLES = ['nucleus', 'mitochondria', 'chloroplast', 'cell wall', 'membrane', 'vacuole', 'ribosome', 'cytoplasm'];
   const PLANETS = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
   // Pictures for food chains and the fallback cards (emoji drawn on a card).
@@ -702,6 +704,7 @@
     const tube = (pts, color, r, parent) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2] || 0))), Math.max(16, pts.length * 3), r || 0.04, 8, false), mat(color)); (parent || g).add(m); return m; };
     // A text label that always faces the class.
     const label = (text, opts) => {
+      text = say(text);
       const o = Object.assign({ color: '#0f1e35', bg: 'rgba(255,255,255,0.92)', size: 0.28, bold: 800 }, opts || {});
       const c = document.createElement('canvas'); const LH = 96; c.height = LH; c.width = 64;
       const x = c.getContext && c.getContext('2d');
@@ -1188,7 +1191,7 @@
       const list = []; Object.keys(counts).forEach((c) => { for (let i = 0; i < counts[c]; i += 1) list.push(c); });
       const balls = list.map((c, i) => k.add(new THREE.SphereGeometry(0.11, 16, 12), C[c], ((i % 5) - 2) * 0.22, -0.68 + Math.floor(i / 5) * 0.22, ((i * 37) % 3 - 1) * 0.12));
       const total = list.length;
-      k.label(Object.keys(counts).map((c) => `P(${c}) = ${counts[c]}/${total}`).join('  '), { at: [0, 0.75, 0.1], size: 0.19 });
+      k.label(Object.keys(counts).map((c) => `P(${say(c)}) = ${counts[c]}/${total}`).join('  '), { at: [0, 0.75, 0.1], size: 0.19 });
       update = (t) => { const i = Math.floor(t / 1.5) % Math.max(1, balls.length); balls.forEach((b, j) => { b.position.y = -0.68 + Math.floor(j / 5) * 0.22 + (j === i ? Math.sin((t % 1.5) / 1.5 * Math.PI) * 0.75 : 0); }); };
     } else {
       const face = (n) => {
@@ -1476,7 +1479,8 @@
       const icon = ICONS[word.toLowerCase()];
       if (icon) { x2.font = '96px serif'; x2.fillText(icon, 96, 92); }
       x2.fillStyle = '#0f1e35'; x2.font = `800 ${icon ? 32 : 44}px Inter, system-ui, sans-serif`;
-      x2.fillText(word.length > 11 ? word.slice(0, 10) + '…' : word, 96, icon ? 186 : 112);
+      const shown = say(word);
+      x2.fillText(shown.length > 11 ? shown.slice(0, 10) + '…' : shown, 96, icon ? 186 : 112);
     }
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
     sp.scale.set(size * 0.86, size, 1); sp.position.set(x, y, 0.1);

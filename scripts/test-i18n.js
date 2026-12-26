@@ -163,6 +163,46 @@ test('no character is named after a film or comic character', () => {
 });
 test('classmates and walkers can be built', () => { assert.strictEqual(typeof AV.buildKid, 'function'); assert.strictEqual(typeof AV.buildWalker, 'function'); });
 
+// ---- labels that were still in English (Dec 26) ----------------------------------------
+test('a label with an icon in front keeps the icon and translates the words', () => {
+  assert.strictEqual(es.tr('🌐 Language'), '🌐 Idioma');
+  assert.strictEqual(fr.tr('🌐 Language'), '🌐 Langue');
+  assert.strictEqual(es.tr('🏠 Home'), '🏠 Inicio');
+  assert.strictEqual(es.tr('🌐 Pythagorean theorem'), '🌐 Pythagorean theorem');
+});
+test('the board heading with a grade and a unit name', () => {
+  assert.strictEqual(es.tr('Grade 10 · Congruencia'), 'Grado 10 · Congruencia');
+  assert.strictEqual(fr.tr('Grade 10 · Congruence'), '10e année · Congruence');
+});
+test('3D model captions read in Spanish and French', () => {
+  assert.strictEqual(es.tr('Plant cell · chloroplast'), 'Célula vegetal · cloroplasto');
+  assert.strictEqual(fr.tr('8 protons · 8 neutrons · 8 electrons'), '8 protons · 8 neutrons · 8 électrons');
+  assert.strictEqual(es.tr('Carbon (C)'), 'Carbono (C)');
+  assert.strictEqual(es.tr('H₂O · water'), 'H₂O · agua');
+  assert.strictEqual(fr.tr('keep it balanced → x = 4'), 'garde l’équilibre → x = 4');
+  assert.strictEqual(es.tr('SSS: all 3 sides match'), 'LLL: los 3 lados son iguales');
+  assert.strictEqual(es.tr('net force 6 N to the right'), 'fuerza neta de 6 N hacia la derecha');
+  assert.strictEqual(fr.tr('25% = 25 out of 100'), '25 % = 25 sur 100');
+});
+test('every 3D model caption is translated in Spanish', () => {
+  const MP = require.resolve('../public/theater-models.js');
+  const prevWin = global.window; const prevDoc = global.document;
+  global.window = { BoardsyI18n: es };
+  const drawn = new Set();
+  global.document = { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({ measureText: (x) => ({ width: String(x).length * 30 }), fillText: (x) => drawn.add(String(x)) }, { get: (t, k) => (k in t ? t[k] : () => {}), set: () => true }) }) };
+  delete require.cache[MP];
+  const MM = require(MP);
+  const stub = () => { const h = { get(t, k) { if (k === Symbol.toPrimitive) return () => 1; if (k === 'x' || k === 'y' || k === 'z') return 0.5; if (!(k in t)) t[k] = new Proxy(function () {}, h); return t[k]; }, apply() { return new Proxy(function () {}, h); }, construct() { return new Proxy(function () {}, h); } }; return new Proxy(function () {}, h); };
+  const specs = [{ type: 'photosynthesis' }, { type: 'cell', plant: true, focus: 'chloroplast' }, { type: 'watercycle', focus: 'evaporation' }, { type: 'earthlayers', focus: 'mantle' }, { type: 'wave' }, { type: 'chain', items: ['sun', 'grass', 'rabbit', 'fox'] }, { type: 'triangles', a: { name: 'ABC', sides: [3, 4, 5] }, b: { name: 'DEF', sides: [3, 4, 5] }, rule: 'sss' }, { type: 'atom', element: 'C' }];
+  try {
+    specs.forEach((s) => { try { const m = MM.build(stub(), () => stub(), s); if (m && m.update) m.update(1.5, 0.016); } catch (_) {} });
+  } finally { global.window = prevWin; global.document = prevDoc; delete require.cache[MP]; }
+  const english = /\b(sunlight|water in|glucose \+|Plant cell|chloroplast|evaporation|mantle|crust|wavelength|crest|sun|grass|rabbit|fox|all 3 sides|Carbon)\b/;
+  const left = [...drawn].filter((t) => english.test(t));
+  assert.ok(drawn.size > 10, `drew ${drawn.size} captions`);
+  assert.deepStrictEqual(left, []);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     try { fn(); passed++; console.log(`ok   ${name}`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message}`); }

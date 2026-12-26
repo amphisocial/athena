@@ -76,7 +76,8 @@
     const g = c.getContext('2d');
     g.fillStyle = o.bg; g.fillRect(0, 0, o.w, o.h);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    const title = String(lines[0] || '');
+    const TR = (x) => (window.BoardsyI18n ? window.BoardsyI18n.tr(x) : x);
+    const title = TR(String(lines[0] || ''));
     let size = o.size;
     g.font = `800 ${size}px Inter, system-ui, sans-serif`;
     // Shrink, then wrap onto two lines, so long topic names still fit.
@@ -89,7 +90,7 @@
       rows = [a, b];
       while (rows.some((r) => g.measureText(r).width > o.w - 30) && size > 22) { size -= 2; g.font = `800 ${size}px Inter, system-ui, sans-serif`; }
     }
-    const sub = lines[1] ? String(lines[1]) : '';
+    const sub = lines[1] ? TR(String(lines[1])) : '';
     const lineH = size * 1.1;
     const total = rows.length * lineH + (sub ? size * 0.75 : 0);
     let y = o.h / 2 - total / 2 + lineH / 2;

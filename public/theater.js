@@ -157,6 +157,8 @@
   // Write text as large as it fits in a box.
   function fitText(g, text, box, o) {
     const opt = Object.assign({ max: 120, min: 34, weight: 700, color: '#0f1e35', align: 'center', valign: 'middle' }, o || {});
+    // Translate the whole line first (the page's language), then wrap it.
+    if (window.BoardsyI18n) text = window.BoardsyI18n.tr(String(text == null ? '' : text));
     let size = opt.max; let lines;
     for (;;) {
       g.font = `${opt.weight} ${size}px Inter, system-ui, sans-serif`;
@@ -252,6 +254,7 @@
     else if (T.lesson) where = T.step < 0 ? 'Let\'s start' : T.step < nBeats() ? `Step ${T.step + 1} of ${nBeats()}` : 'Quick check';
     g.textBaseline = 'middle';
     g.font = '700 46px Inter, system-ui, sans-serif';
+    if (where && window.BoardsyI18n) where = window.BoardsyI18n.tr(where);
     const whereW = where ? g.measureText(where).width + 60 : 0;
     if (where) {
       g.fillStyle = T.answer ? '#7c3aed' : '#2563eb';
