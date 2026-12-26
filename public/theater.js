@@ -1353,7 +1353,7 @@
     $('.th-views').hidden = true;
     $('#flat').hidden = false;
     // Say why in small print, so a screenshot tells us what to fix.
-    if (why) { const n = $('#flatWhy'); if (n) { n.textContent = `(${String(why).slice(0, 140)})`; n.hidden = false; } }
+    if (why) { const n = $('#flatWhy'); if (n) { const w = window.BoardsyI18n ? window.BoardsyI18n.tr(String(why)) : String(why); n.textContent = `(${w.slice(0, 140)})`; n.hidden = false; } }
     $('#flatBoard').appendChild(board);
     wireFlatPen();
     // Her owl bobs while she talks.
