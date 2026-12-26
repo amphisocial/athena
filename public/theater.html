@@ -11,11 +11,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=theater2" />
+  <link rel="stylesheet" href="/theater.css?v=theater3" />
 </head>
 <body data-page="theater">
   <div class="th-app" id="app">
-    <canvas id="scene" tabindex="0" aria-label="A theater where Athena the owl teaches on a big stage"></canvas>
+    <canvas id="scene" tabindex="0" aria-label="A theater where a teacher explains on a big stage"></canvas>
 
     <!-- Shown when this device can't draw 3D: the same board and controls, flat. -->
     <div class="th-flat" id="flat" hidden>
@@ -23,7 +23,7 @@
         <div class="th-flat-owl" id="flatOwl" aria-hidden="true">🦉</div>
         <div class="th-flat-board" id="flatBoard"></div>
       </div>
-      <p class="th-flat-note">This device can't draw the 3D theater, so here is Athena's board on its own.</p>
+      <p class="th-flat-note">This device can't draw the 3D theater, so here is the teacher's board on its own.</p>
       <p class="th-flat-why" id="flatWhy" hidden></p>
     </div>
 
@@ -32,6 +32,7 @@
       <div class="th-title"><b id="tTitle">3D theater</b><small id="tMeta"></small></div>
       <div class="th-top-btns">
         <span class="th-live-pill" id="livePill" hidden></span>
+        <button type="button" class="th-chip th-av-chip" id="avatarBtn" aria-label="Change the teacher"><span aria-hidden="true">👩‍🏫</span><span class="th-wide"> Teacher</span></button>
         <button type="button" class="th-chip" id="topicsBtn">Topics</button>
         <button type="button" class="th-chip" id="liveBtn">Live class</button>
         <a class="th-chip th-exit" id="exitLink" href="/start" aria-label="Leave the 3D theater">✕</a>
@@ -50,6 +51,12 @@
     </div>
 
     <div class="th-bottom">
+      <div class="th-choices" id="choiceRow" role="group" aria-label="Pick an answer" hidden></div>
+      <div class="th-end" id="endRow" hidden>
+        <span id="endNote">That's the lesson!</span>
+        <button type="button" class="th-btn th-reveal" id="againBtn">↺ Start over</button>
+        <button type="button" class="th-btn" id="newTopicBtn">📚 New topic</button>
+      </div>
       <div class="th-cap" id="capBox" aria-live="polite"><span class="th-cap-owl" aria-hidden="true">🦉</span><p id="cap">Pick a topic and Athena will explain it on the big board.</p></div>
       <div class="th-controls" id="controls">
         <button type="button" class="th-btn" id="prevBtn" aria-label="Back one step">⏮</button>
@@ -78,6 +85,19 @@
         <button type="submit" class="th-ghost" id="askTeacher" value="teacher" hidden>Send to my teacher</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Pick the teacher on the stage, and their voice -->
+  <dialog class="th-sheet" id="avatarSheet" aria-labelledby="avatarTitle">
+    <div class="th-sheet-head"><h2 id="avatarTitle">Pick your teacher</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+    <p class="th-small" id="avatarNote">Pick who teaches on the stage, and how they sound.</p>
+    <div class="th-avatars" id="avatarList"></div>
+    <div class="th-row th-pickers">
+      <label>Accent <select id="accentSel"></select></label>
+      <button type="button" class="th-ghost" id="hearBtn">🔊 Hear it</button>
+    </div>
+    <p class="th-small" id="voiceNote"></p>
+    <button type="button" class="th-main" data-close>Done</button>
   </dialog>
 
   <!-- Topic picker -->
@@ -129,7 +149,8 @@
   </dialog>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="/learn-avatar.js?v=learn2"></script>
-  <script src="/theater.js?v=theater2"></script>
+  <script src="/learn-avatar.js?v=learn3"></script>
+  <script src="/theater-avatars.js?v=theater3"></script>
+  <script src="/theater.js?v=theater3"></script>
 </body>
 </html>

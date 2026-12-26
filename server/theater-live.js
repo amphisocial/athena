@@ -10,7 +10,7 @@
  * Privacy, as in lesson-live.js: student names go to the host only. Other
  * students see a head count and filled seats.
  *
- * Host -> server:    { type:'state', beat, playing, reveal, room }
+ * Host -> server:    { type:'state', beat, playing, reveal, room, avatar, accent }
  *                    { type:'stroke', beat, color, pts:[[x,y],...] }  (0..1 board coords)
  *                    { type:'clear', beat }
  *                    { type:'kick', id }   { type:'end' }
@@ -126,7 +126,7 @@ function attachTheaterWebSocket(httpServer, deps) {
           room = {
             code: newC, hostToken: crypto.randomBytes(18).toString('hex'), topic,
             host: null, students: new Map(), nextId: 1,
-            state: { beat: -1, playing: false, reveal: false, room: q.get('room') === 'classroom' ? 'classroom' : 'theater' },
+            state: { beat: -1, playing: false, reveal: false, room: q.get('room') === 'classroom' ? 'classroom' : 'theater', avatar: '', accent: '' },
             strokes: [], createdAt: Date.now(), emptySince: Date.now()
           };
           rooms.set(newC, room);
@@ -164,7 +164,10 @@ function attachTheaterWebSocket(httpServer, deps) {
             beat: Math.round(clampNum(msg.beat, -1, 99)),
             playing: Boolean(msg.playing),
             reveal: Boolean(msg.reveal),
-            room: msg.room === 'classroom' ? 'classroom' : 'theater'
+            room: msg.room === 'classroom' ? 'classroom' : 'theater',
+            // The teacher's stage character and accent, so every student sees and hears the same teacher.
+            avatar: /^[a-z][a-z-]{1,19}$/.test(String(msg.avatar)) ? String(msg.avatar) : '',
+            accent: /^[a-z]{2,5}$/.test(String(msg.accent)) ? String(msg.accent) : ''
           };
           toStudents(room, Object.assign({ type: 'state' }, room.state));
         } else if (msg.type === 'stroke') {

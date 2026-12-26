@@ -64,10 +64,16 @@ server.listen(0, async () => {
     const mp = maya.last('presence');
     ok('students see a count and seats, never names', mp.count === 2 && !mp.roster && !JSON.stringify(maya.msgs).includes('Leo'));
 
-    host.send({ type: 'state', beat: 2, playing: false, reveal: true, room: 'theater' });
+    host.send({ type: 'state', beat: 2, playing: false, reveal: true, room: 'theater', avatar: 'hero-f', accent: 'au' });
     host.send({ type: 'stroke', beat: 2, color: 'red; x', pts: [[0.2, 0.2], [0.3, 0.3]] });
     await wait(100);
     ok("the host's step reaches every student", leo.last('state').beat === 2 && leo.last('state').reveal === true && maya.last('state').room === 'theater');
+    ok("the teacher's avatar and accent reach every student", leo.last('state').avatar === 'hero-f' && maya.last('state').accent === 'au');
+    host.send({ type: 'state', beat: 2, avatar: '<img src=x>', accent: 'javascript' });
+    await wait(80);
+    ok('an odd avatar or accent is dropped', leo.last('state').avatar === '' && leo.last('state').accent === '');
+    host.send({ type: 'state', beat: 2, playing: false, reveal: true, room: 'theater', avatar: 'hero-f', accent: 'au' });
+    await wait(60);
     ok('pen marks reach students, with a safe color', leo.last('stroke').color === '#e11d48');
     host.send({ type: 'clear', beat: 2 });
     await wait(80);

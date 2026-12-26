@@ -258,6 +258,13 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   const av = pub('learn-avatar.js');
   ok("Athena's voice wakes on the first tap and offers 'Tap to hear Athena' when a phone blocks it", ['function unlock', "'pointerdown', 'touchend', 'keydown', 'click'", 'Tap to hear Athena', 'current.retry'].every((x) => av.includes(x)));
   ok('the 3D theater falls back to the flat board, with the reason, if 3D fails to start or to draw', ['function goFlat', 'scene3d.onFail', 'WEBGL_lose_context', 'flatWhy'].every((x) => th.includes(x)) && /\[hidden\] \{ display: none !important; \}/.test(pub('theater.css')));
+  ok('quick checks show the answer choices from AI lessons, and Show answer, Next and Start over never leave the lesson stuck', ['function checkInfo', 'c.choices', 'function pickChoice', 'function revealText', 'function next()', 'function restart()', 'atEnd()'].every((x) => th.includes(x))
+    && ['id="choiceRow"', 'id="endRow"', 'id="againBtn"', 'id="newTopicBtn"'].every((x) => pub('theater.html').includes(x)));
+  const tav = pub('theater-avatars.js');
+  ok('the stage teacher can be a suited man or woman, the owl, or our own heroes and villains, with lips and a pointer stick', ['teacher-f', 'teacher-m', 'owl', 'hero-f', 'hero-m', 'villain-f', 'villain-m', 'mouth', 'stick', 'ACCENTS'].every((x) => tav.includes(x))
+    && pub('theater.html').includes('/theater-avatars.js') && th.includes('function chooseAvatar') && av.includes('function setStyle') && av.includes('onboundary'));
+  ok("in a live class every student sees and hears the teacher's pick", th.includes('avatar: mine.avatar, accent: mine.accent') && th.includes('classAv = want') && /avatar: \/\^\[a-z\]/.test(fs.readFileSync(path.join(__dirname, '..', 'server', 'theater-live.js'), 'utf8')));
+  ok("the 3D model follows the function on each step, and turns slowly", ['function mathOf', 'function parseFn', 'function buildGraphProp', 'stepModel(mathNow())', 'dt * 0.15'].every((x) => th.includes(x)) && !/eval\(|new Function/.test(th));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
