@@ -554,6 +554,17 @@
     const spot = new THREE.SpotLight(0xfff1d6, 1.15, 60, 0.62, 0.55, 1);
     spot.position.set(0, 16, 8); spot.target.position.set(0, 3.5, -5);
     scene.add(spot, spot.target);
+    // A cool light from behind the stage outlines the people against the dark room.
+    const rim = new THREE.DirectionalLight(0xbfd7ff, 0.45); rim.position.set(4, 9, -14); scene.add(rim);
+    // A warm light from the seats lights the faces of the people on stage.
+    const key = new THREE.DirectionalLight(0xfff0dc, 0.9); key.position.set(2, 6, 14); scene.add(key);
+    // Soft shadows under the people and the model, on computers only (phones stay fast).
+    const shadows = !touch && !!renderer.shadowMap;
+    if (shadows) {
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024);
+      spot.shadow.camera.near = 6; spot.shadow.camera.far = 40; spot.shadow.bias = -0.0006;
+    }
 
     // ---- the theater ----
     const theater = new THREE.Group(); scene.add(theater);
@@ -631,6 +642,9 @@
     DESKS.sort((a, b) => a.r - b.r || Math.abs(a.x) - Math.abs(b.x));
     box(13, 0.3, 5.6, 0xa16207, 0, 0.15, -5.7, classroom);                 // the teacher's platform
 
+    // The floors, stage and platform catch the shadows.
+    if (shadows) [theater, classroom].forEach((g) => g.children.forEach((m) => { if (m.isMesh && !m.isInstancedMesh) m.receiveShadow = true; }));
+
     // ---- the stage: board, Athena, the topic model. Shared by both rooms. ----
     const anchor = new THREE.Group(); scene.add(anchor);
     boardTex = new THREE.CanvasTexture(board);
@@ -662,7 +676,7 @@
     setAvatar(curAv().avatar);
 
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 1.3, 28), mat(0xe2e8f0));
-    pedestal.position.set(6.0, 1.85, -3.2); anchor.add(pedestal);
+    pedestal.position.set(6.0, 1.85, -3.2); pedestal.receiveShadow = shadows; anchor.add(pedestal);
     const propHolder = new THREE.Group(); propHolder.position.set(6.0, 3.5, -3.2); anchor.add(propHolder);
     let prop = null;
 
@@ -681,7 +695,9 @@
     // The model follows the lesson: each step brings the model for what it says.
     function stepModel() {
       const spec = modelNow();
-      if (spec && spec.key !== propKey) showProp(() => buildModel(THREE, mat, spec), spec.key);
+      if (!spec || spec.key === propKey) return;
+      if (spec.type === 'organ' && prop && prop.organ === spec.organ && prop.setFocus) { prop.setFocus(spec.focus); propKey = spec.key; return; }
+      showProp(() => buildModel(THREE, mat, spec), spec.key);
     }
     const setProp = stepModel;
     stepModel();
@@ -695,7 +711,12 @@
     const kids = new THREE.Group(); scene.add(kids);
     function makeKid(i) {
       if (AV && AV.buildKid) {
-        try { const kd = AV.buildKid(THREE, i); kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); return k; } catch (e) { console.error('[theater] kid', e); }
+        try {
+          // Lifelike children for the nearest few; the rest stay light drawn ones.
+          const lifelike = AV.buildKidLive && kids.children.length < (touch ? 6 : 12);
+          const kd = lifelike ? AV.buildKidLive(THREE, i) : AV.buildKid(THREE, i);
+          kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); k.userData.inner = kd; return k;
+        } catch (e) { console.error('[theater] kid', e); }
       }
       const k = new THREE.Group();
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.8, 12), mat(KID_COLORS[i % KID_COLORS.length]));
@@ -746,12 +767,27 @@
     let view = 'seat';
     const cam = { pos: new THREE.Vector3(0, 3, 10), look: new THREE.Vector3(0, 3.5, -6), toPos: new THREE.Vector3(), toLook: new THREE.Vector3() };
     let yaw = 0; let pitch = 0;
+    // Zoom: in the room views the camera moves part of the way toward what it looks at;
+    // in the Model view it circles the 3D model at a distance you pinch or scroll.
+    let zoom = 0; let zoomNow = 0;
+    const orbit = { yaw: 0, pitch: 0.15, dist: 4, distNow: 4 };
+    const modelCenter = () => { const v = new THREE.Vector3(); propHolder.getWorldPosition(v); return v; };
+    function zoomBy(f) {
+      if (view === 'model') { orbit.dist = Math.min(9, Math.max(0.9, orbit.dist / f)); return; }
+      zoom = Math.min(0.9, Math.max(-0.7, 1 - (1 - zoom) / f));
+    }
     function boardCenter() { const v = new THREE.Vector3(); boardMesh.getWorldPosition(v); return v; }
     function setView(v, jump) {
+      if (view !== v) { zoom = 0; if (v === 'model') orbit.fresh = true; }
       view = v; yaw = 0; pitch = 0;
       $$('.th-views [data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
       const bc = boardCenter();
-      if (v === 'board') {
+      if (v === 'model') {
+        const c = modelCenter();
+        if (jump || orbit.fresh !== false) { orbit.yaw = 0; orbit.pitch = 0.15; orbit.dist = 3.6 * anchor.scale.x * (camera.aspect < 1 ? 1.35 : 1); orbit.distNow = orbit.dist; orbit.fresh = false; }
+        cam.toLook.copy(c);
+        cam.toPos.set(c.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist, c.y + Math.sin(orbit.pitch) * orbit.dist, c.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist);
+      } else if (v === 'board') {
         const sc = anchor.scale.x;
         const fovV = (camera.fov * Math.PI) / 180;
         const needH = Math.max(BOARD_H * sc * 1.12, (BOARD_W * sc * 1.08) / Math.max(0.3, camera.aspect));
@@ -800,7 +836,7 @@
         const p = boardHit(e);
         if (p) { pending = { beat: page(), color: PEN, pts: [p] }; canvas.setPointerCapture(e.pointerId); return; }
       }
-      drag = { x: e.clientX, y: e.clientY, yaw, pitch };
+      drag = { x: e.clientX, y: e.clientY, yaw, pitch, oy: orbit.yaw, op: orbit.pitch };
       canvas.classList.add('is-grabbing');
       canvas.setPointerCapture(e.pointerId);
     });
@@ -811,6 +847,13 @@
         return;
       }
       if (!drag) return;
+      if (zoomer && zoomer.pinching) { drag.x = e.clientX; drag.y = e.clientY; drag.yaw = yaw; drag.pitch = pitch; drag.oy = orbit.yaw; drag.op = orbit.pitch; return; }
+      if (view === 'model') {
+        // Turn the model around: drag sideways to circle it, up and down to look from above or below.
+        orbit.yaw = drag.oy - (e.clientX - drag.x) * 0.008;
+        orbit.pitch = Math.max(-1.2, Math.min(1.35, drag.op + (e.clientY - drag.y) * 0.006));
+        return;
+      }
       yaw = Math.max(-1.1, Math.min(1.1, drag.yaw - (e.clientX - drag.x) * 0.004));
       pitch = Math.max(-0.5, Math.min(0.6, drag.pitch + (e.clientY - drag.y) * 0.003));
     });
@@ -820,6 +863,8 @@
     };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
+    const zoomer = window.BoardsyZoom ? window.BoardsyZoom.attach(canvas, zoomBy, { onPinchStart() { if (pending) { pending = null; drawBoard(); } } }) : null;
+    if (zoomer) zoomer.buttons($('#zoomIn'), $('#zoomOut'));
 
     // ---- every frame ----
     const clock = new THREE.Clock();
@@ -845,14 +890,22 @@
       const t = clock.elapsedTime;
       // Camera glides to the chosen view, then the drag turns it.
       const k = 1 - Math.pow(0.002, dt);
+      if (view === 'model') {
+        // Follow the orbit: where you dragged it, at the distance you zoomed to.
+        orbit.distNow += (orbit.dist - orbit.distNow) * k;
+        const c = modelCenter(); const d = orbit.distNow;
+        cam.toLook.copy(c);
+        cam.toPos.set(c.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * d, c.y + Math.sin(orbit.pitch) * d, c.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * d);
+      }
       cam.pos.lerp(cam.toPos, k); cam.look.lerp(cam.toLook, k);
-      camera.position.copy(cam.pos);
-      dir.copy(cam.look).sub(cam.pos);
+      zoomNow += (zoom - zoomNow) * k;
+      camera.position.copy(cam.pos).lerp(cam.look, view === 'model' ? 0 : zoomNow);
+      dir.copy(cam.look).sub(camera.position);
       const len = dir.length();
       dir.normalize().applyAxisAngle(yAxis, yaw);
       const side = new THREE.Vector3().crossVectors(dir, yAxis).normalize();
       dir.applyAxisAngle(side, pitch);
-      target.copy(cam.pos).addScaledVector(dir, len);
+      target.copy(camera.position).addScaledVector(dir, len);
       camera.lookAt(target);
 
       // The teacher: lips move with the voice, and they turn to point at the board with the stick.
@@ -868,7 +921,10 @@
         if (prop.sway) prop.group.rotation.y = -0.3 + Math.sin(t * 0.3) * 0.28;
         if (prop.update) prop.update(t, dt);
       }
-      kids.children.forEach((kd) => { kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03; });
+      kids.children.forEach((kd) => {
+        const tick = kd.userData.inner && kd.userData.inner.userData.tick;
+        if (tick) tick(t + kd.userData.phase, dt); else kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03;
+      });
       for (let i = floaters.length - 1; i >= 0; i -= 1) {
         const f = floaters[i]; const age = (performance.now() - f.t0) / 1000;
         f.sp.position.y += dt * 1.2; f.sp.material.opacity = Math.max(0, 1 - age / 2.6);
@@ -935,7 +991,7 @@
     const m = TMod.build(THREE, mat, spec);
     m.group.position.y += 0.4; // lifted clear of the pedestal
     root.add(m.group);
-    return { group: root, sway: m.sway, update: m.update };
+    return { group: root, sway: m.sway, update: m.update, organ: m.organ, setFocus: m.setFocus };
   }
 
   // ---- drawing on the board ------------------------------------------------------------
@@ -1299,7 +1355,7 @@
     $('.th-views').hidden = true;
     $('#flat').hidden = false;
     // Say why in small print, so a screenshot tells us what to fix.
-    if (why) { const n = $('#flatWhy'); if (n) { n.textContent = `(${String(why).slice(0, 140)})`; n.hidden = false; } }
+    if (why) { const n = $('#flatWhy'); if (n) { const w = window.BoardsyI18n ? window.BoardsyI18n.tr(String(why)) : String(why); n.textContent = `(${w.slice(0, 140)})`; n.hidden = false; } }
     $('#flatBoard').appendChild(board);
     wireFlatPen();
     // Her owl bobs while she talks.

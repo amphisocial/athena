@@ -1,0 +1,56 @@
+# Lifelike people: sources and license
+
+The people in this folder (the stage teachers, the hero and villain characters, and the
+classmates) are based on the **Microsoft Rocketbox Avatar Library**.
+
+- Source: https://github.com/microsoft/Microsoft-Rocketbox
+- License: MIT License, Copyright (c) 2020 Microsoft (full text below)
+
+Changes made for Boardsy: textures resized and recompressed, bone names shortened,
+meshes quantized and compressed with Meshopt. The costume pieces (capes, crown,
+tiara, shoulder guards, goggles, earpiece and wrist gadget) are our own and are drawn
+in code (public/people3d.js). The hero and villain characters are original to Boardsy.
+
+| File | Built from (Assets/Avatars/...) |
+|---|---|
+| teacher-f.glb | Professions/Business_Female_01 |
+| teacher-m.glb | Professions/Business_Male_01 |
+| hero-f.glb | Adults/Female_Adult_07 |
+| hero-m.glb | Adults/Male_Adult_04 |
+| giant.glb | Adults/Male_Adult_05 |
+| villain-f.glb | Adults/Female_Adult_03 |
+| villain-m.glb | Adults/Male_Adult_03 |
+| kid-1.glb | Children/Female_Child_01 |
+| kid-2.glb | Children/Male_Child_01 |
+| kid-3.glb | Children/Female_Child_02 |
+| kid-4.glb | Children/Male_Child_02 |
+
+To rebuild a file, see scripts/build-avatar.mjs.
+
+/vendor/SkeletonUtils.r128.js comes from three.js r128 (MIT License, three.js authors).
+
+## Microsoft Rocketbox license
+
+```
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

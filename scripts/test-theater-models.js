@@ -103,6 +103,23 @@ const stub = () => {
   const handler = { get(t, k) { if (k === Symbol.toPrimitive) return () => 1; if (k === 'x' || k === 'y' || k === 'z') return 0.5; if (k === 'length' || k === 'name') return new Proxy(function () {}, handler); if (!(k in t)) t[k] = new Proxy(function () {}, handler); return t[k]; }, apply() { return new Proxy(function () {}, handler); }, construct() { return new Proxy(function () {}, handler); } };
   return new Proxy(function () {}, handler);
 };
+// Real organs: the step's words pick the organ and the part that lights up.
+[
+  ['The left ventricle pumps blood out through the aorta.', 'heart', 'left ventricle'],
+  ['Air goes down the trachea into the bronchi.', 'lungs', 'trachea'],
+  ['The occipital lobe at the back handles vision.', 'brain', 'occipital lobe'],
+  ['Light bends as it passes through the cornea.', 'eye', 'cornea'],
+  ['Your kidneys filter blood and make urine.', 'kidney', ''],
+  ['Most nutrients are absorbed in the small intestine.', 'intestine', ''],
+].forEach(([text, organ, focus]) => {
+  const s = M.fromText(text);
+  ok(`organ for "${text}"`, s && s.type === 'organ' && s.organ === organ && s.focus === focus, JSON.stringify(s));
+});
+ok('"the heart of the problem" is not a heart', !(M.fromText('The heart of the problem is the slope.') || {}).organ);
+ok('a model can ask for an organ', (M.sanitize({ type: 'organ', organ: 'heart', focus: 'aorta' }) || {}).focus === 'aorta');
+ok('an unknown organ is refused', !M.sanitize({ type: 'organ', organ: 'spleen' }));
+ok('body systems topic gets a real organ', M.specFor({ topic: { title: 'Human body systems', subject: 'science' } }).type === 'organ');
+
 global.document = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) };
 const THREE = stub(); const mat = () => stub();
 const samples = M.TYPES.filter((t) => t !== 'cards' && t !== 'plant').map((t) => ({ t, s: topics.map((x) => M.specFor({ topic: x })).find((s) => s.type === t) || corpus.map(([x]) => M.fromText(x)).find((s) => s && s.type === t) }))

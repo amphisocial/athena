@@ -125,7 +125,7 @@
   const PLANETS = ['mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune'];
   // Pictures for food chains and the fallback cards (emoji drawn on a card).
   const ICONS = {
-    eye: '👁️', eyes: '👁️', ear: '👂', ears: '👂', stomach: '🫃', intestine: '🌀', liver: '🟤', nerve: '⚡', nerves: '⚡', muscle: '💪', muscles: '💪', bone: '🦴', bones: '🦴', skeleton: '🦴', blood: '🩸',
+    eye: '👁️', eyes: '👁️', kidney: '🫘', kidneys: '🫘', ear: '👂', ears: '👂', stomach: '🫃', intestine: '🌀', liver: '🟤', nerve: '⚡', nerves: '⚡', muscle: '💪', muscles: '💪', bone: '🦴', bones: '🦴', skeleton: '🦴', blood: '🩸',
     define: '📝', design: '✏️', build: '🔧', test: '🧪', improve: '🔁',
     sun: '☀️', sunlight: '☀️', grass: '🌱', plant: '🌿', plants: '🌿', tree: '🌳', algae: '🟢', phytoplankton: '🟢', seed: '🌰', seeds: '🌰', flower: '🌸', leaf: '🍃', leaves: '🍃',
     rabbit: '🐇', mouse: '🐁', mice: '🐁', deer: '🦌', cow: '🐄', grasshopper: '🦗', insect: '🐛', insects: '🐛', caterpillar: '🐛', worm: '🪱', fish: '🐟', zooplankton: '🦐', shrimp: '🦐',
@@ -137,6 +137,35 @@
   };
 
   // ======================================================================
+  // Real organs (lifelike models, loaded by organs3d.js), and the words for their parts.
+  const ORGANS = ['heart', 'lungs', 'brain', 'kidney', 'liver', 'eye', 'intestine'];
+  const ORGAN_PARTS = {
+    heart: { 'right atrium': /right atri/, 'left atrium': /left atri/, 'right ventricle': /right ventric/, 'left ventricle': /left ventric/, septum: /septum/, valves: /valve/, aorta: /aort/, 'pulmonary artery': /pulmonary arter|pulmonary trunk/, 'pulmonary veins': /pulmonary vein/, 'vena cava': /vena cava|venae cavae/, 'coronary arteries': /coronary/, 'cardiac veins': /cardiac vein/ },
+    lungs: { trachea: /trachea|windpipe|larynx|voice box/, bronchi: /bronch|airways?\b/, 'left lung': /left lung/, 'right lung': /right lung/ },
+    brain: { 'frontal lobe': /frontal/, 'parietal lobe': /parietal/, 'temporal lobe': /temporal/, 'occipital lobe': /occipital/, cerebellum: /cerebell/, brainstem: /brain ?stem|medulla|pons\b/ },
+    kidney: { 'renal pelvis': /pelvis|ureter/, 'renal pyramids': /pyramid|medulla/, cortex: /cortex/, capsule: /capsule/ },
+    liver: { 'right lobe': /right lobe/, 'left lobe': /left lobe/, ligaments: /ligament/ },
+    eye: { cornea: /cornea/, iris: /\biris/, pupil: /pupil/, lens: /\blens/, retina: /retina|\brods?\b|\bcones?\b/, 'optic nerve': /optic nerve|blind spot/, sclera: /sclera|white of the eye/, 'vitreous humor': /vitreous/, 'ciliary body': /ciliary/, choroid: /choroid/ },
+    intestine: { duodenum: /duoden/, jejunum: /jejun/, ileum: /ileum/ },
+  };
+  const ORGAN_WORDS = [
+    ['brain', /frontal lobe|parietal lobe|occipital lobe|temporal lobe|cerebell|brain ?stem/],
+    ['liver', /\bliver|\bbile\b|gallbladder/],
+    ['kidney', /kidney|renal|\burin|excret|nephron|bladder|ureter/],
+    ['eye', /\beyes?\b|retina|\bpupils? (gets?|of the eye|widen|shrink|dilat|constrict)|cornea|\biris\b|optic nerve|eyesight|\bvision\b/],
+    ['lungs', /\blungs?\b|breath|respirat|trachea|windpipe|bronch|alveol|inhal|exhal|diaphragm/],
+    ['heart', /\bhearts?\b(?! of)|cardiac|ventricle|\batri(um|a)\b|aorta|circulatory|blood vessel|arter(y|ies)|\bveins?\b|heartbeat|pulse rate|vena cava/],
+    ['brain', /\bbrain|cerebr|cerebell|nervous system|neurons?\b|spinal cord|frontal lobe|parietal|occipital|brainstem/],
+    ['intestine', /intestin|digest|stomach|duoden|jejun|ileum|villi|esophag|small bowel/],
+  ];
+  function organOf(low) {
+    const hit = ORGAN_WORDS.find(([, re]) => re.test(low));
+    if (!hit) return null;
+    const organ = hit[0];
+    const focus = Object.keys(ORGAN_PARTS[organ]).find((p) => ORGAN_PARTS[organ][p].test(low)) || '';
+    return { type: 'organ', organ, focus };
+  }
+
   // Relevance: which words make each kind of model fit a step
   // ======================================================================
   const FITS = {
@@ -174,6 +203,7 @@
     earthlayers: /crust|mantle|core|layer|plate|tecton|earthquake|volcano|magma/i,
     energy: /energy|kinetic|potential|pendulum|roller coaster|height|speed|conserv/i,
     plant: /plant|tree|root|stem|leaf|flower|seed|grow|ecosystem|habitat/i,
+    organ: /heart|cardiac|ventric|atri(um|a)\b|aort|arter|vein|blood|circulat|pulse|lung|breath|respirat|trachea|bronch|alveol|oxygen|brain|cerebr|nerv|neuron|lobe|spinal|eyes?\b|retina|pupil|cornea|iris|vision|sight|kidney|renal|urin|excret|bladder|liver|bile|intestin|digest|stomach|duoden|nutrient|organ|body/i,
     cards: /./
   };
   const TYPES = Object.keys(FITS);
@@ -278,6 +308,7 @@
       case 'punnett': o.p1 = str(raw.p1, 2, /^[A-Za-z]{2}$/); o.p2 = str(raw.p2, 2, /^[A-Za-z]{2}$/); if (!o.p1 || !o.p2) return null; break;
       case 'earthlayers': o.focus = oneOf(raw.focus, ['crust', 'mantle', 'outer core', 'inner core'], ''); break;
       case 'energy': o.kind = oneOf(raw.kind, ['pendulum', 'coaster'], 'coaster'); break;
+      case 'organ': o.organ = oneOf(raw.organ, ORGANS, ''); if (!o.organ) return null; o.focus = oneOf(raw.focus, Object.keys(ORGAN_PARTS[o.organ]), ''); break;
       default: break;
     }
     return o;
@@ -485,6 +516,7 @@
       words.forEach((w) => { if (ICONS[w] && !['energy', 'heat', 'time'].includes(w) && !items.includes(w) && items.length < 5) items.push(w); });
       return { type: 'chain', items: items.length >= 2 ? items : ['sun', 'grass', 'rabbit', 'fox'] };
     }
+    { const og = organOf(low); if (og && !has(/mitochond|organelle|cytoplasm|ribosome|cell wall|cell membrane|chloroplast/)) return og; }
     if (has(/mitochond|organelle|cytoplasm|vacuole|ribosome|cell wall|cell membrane|chloroplast/) || (has(/\bcells?\b/) && has(/nucleus|membrane|plant cell|animal cell/))) {
       const focus = ORGANELLES.find((o) => low.includes(o)) || (low.includes('mitochond') ? 'mitochondria' : '');
       return { type: 'cell', kind: has(/plant|chloroplast|cell wall/) ? 'plant' : 'animal', focus };
@@ -589,7 +621,11 @@
       if (has(/\bdna\b|\bgenes?\b|genetic|chromosome|protein|replication|biotech|crispr/)) return { type: 'dna' };
       if (has(/photosynth|plants get/)) return { type: 'photosynthesis', focus: '' };
       if (has(/\bcells?\b|organelle|tissue|bacteri|microb|membrane|enzyme|mitosis|cell cycle/)) return { type: 'cell', kind: has(/plant/) ? 'plant' : 'animal', focus: '' };
-      if (has(/human body|body systems?|\borgans?\b|homeostasis|anatomy|circulatory|respirat|digest|nervous|skelet|muscul|sensory|brain|feedback/)) return { type: 'cards', terms: has(/nervous|sensory|brain/) ? ['brain', 'eye', 'ear'] : has(/digest/) ? ['stomach', 'liver', 'blood'] : ['heart', 'lungs', 'brain'] };
+      if (has(/human body|body systems?|\borgans?\b|homeostasis|anatomy|circulatory|respirat|digest|nervous|skelet|muscul|sensory|brain|feedback|excret|urinary/)) {
+        const w = ORGAN_WORDS.find(([, re]) => has(re));
+        const og = w ? { type: 'organ', organ: w[0], focus: '' } : { type: 'organ', organ: has(/sensory|senses|vision/) ? 'eye' : has(/nervous|feedback|homeostasis/) ? 'brain' : has(/digest/) ? 'intestine' : has(/excret|urinary/) ? 'kidney' : 'heart', focus: '' };
+        return og;
+      }
       if (has(/ecosystem|food (chain|web)|habitat|trophic|energy flow|decomposer|cycling of matter/)) return { type: 'chain', items: ['sun', 'grass', 'rabbit', 'fox'] };
       if (has(/pendulum|periodic motion|oscillat|harmonic/)) return { type: 'energy', kind: 'pendulum' };
       if (has(/\batom|subatomic|element|periodic table|isotope|electron|nuclear|nucleus/)) return { type: 'atom', element: 'C' };
@@ -1623,6 +1659,30 @@
     return { group: g, sway: false, update(t) { sunBall.position.y = 0.8 + Math.sin(t) * 0.1; g.rotation.y = Math.sin(t * 0.3) * 0.3; } };
   };
 
+  // A real organ: shows a picture card at once, then swaps in the lifelike model when it
+  // has loaded. If the model can't load (old phone, no connection), the card stays.
+  B.organ = (THREE, mat, spec) => {
+    const g = new THREE.Group(); const k = kit(THREE, mat, g);
+    const card = iconCard(THREE, mat, k, spec.organ, 0, 0, 0.9); g.add(card);
+    const O = typeof window !== 'undefined' ? window.BoardsyOrgans : null;
+    let live = null; let tag = null; let focus = spec.focus || ''; let credit = null;
+    const named = () => { const n = focus || spec.organ; return n.charAt(0).toUpperCase() + n.slice(1); };
+    const retag = () => { if (tag) g.remove(tag); tag = k.label(named(), { at: [0, -1.3, 0.3], size: 0.2 }); };
+    retag();
+    if (O && O.ready()) {
+      O.load(THREE, spec.organ).then((m) => {
+        live = m; m.setFocus(focus); g.remove(card); g.add(m.group);
+        credit = k.label('3D model: HuBMAP Human Reference Atlas, CC BY 4.0', { at: [0, -1.58, 0.3], size: 0.075, bg: 'rgba(15,30,53,0.55)', color: '#e2e8f0', bold: 600 });
+      }).catch((e) => { if (typeof console !== 'undefined') console.warn('[theater] organ model', e && e.message); });
+    }
+    return {
+      group: g, sway: true, organ: spec.organ,
+      // A new step about the same organ only moves the glow, so the model stays put.
+      setFocus(f) { focus = f || ''; if (live) live.setFocus(focus); retag(); },
+      update(t, dt) { if (live) live.update(t, dt); else card.position.y = Math.sin(t * 1.2) * 0.06; },
+    };
+  };
+
   B.cards = (THREE, mat, spec) => {
     const g = new THREE.Group(); const k = kit(THREE, mat, g);
     const terms = (spec.terms || []).slice(0, 3); const n = terms.length || 1; const cards = [];
@@ -1639,8 +1699,8 @@
 
   // What the AI is told it can pick from (kept short; the server adds it to the prompt).
   const PROMPT = `Each beat may also have "model": the 3D model the class sees beside the board for that step. Use the real numbers from that beat. Pick one:
-{"type":"graph","fn":"2x+3"} | {"type":"triangles","a":{"name":"ABC","sides":[3,4,5]},"b":{"name":"DEF","sides":[3,4,5]},"rule":"sss|sas|asa|aas|hl|similar|congruent"} | {"type":"triangle","name":"ABC","sides":[3,4,5],"squares":true} | {"type":"angles","kind":"parallel|triangle|pair","values":[65]} | {"type":"fraction","parts":[[3,4],[1,2]]} | {"type":"percent","value":35} | {"type":"balance","left":"2x+3","right":"11"} | {"type":"numberline","points":[-3,2],"hop":[-3,2]} | {"type":"points","points":[[2,3],[-1,4]],"line":true} | {"type":"bars","values":[3,5,7],"mean":true} | {"type":"solid","shape":"cube|prism|cylinder|cone|sphere|pyramid","r":2,"h":5,"l":4,"w":3} | {"type":"circle","r":3,"show":"radius|diameter|circumference|area"} | {"type":"rect","w":6,"h":4,"show":"area|perimeter"} | {"type":"power","base":2,"exp":3} | {"type":"probability","kind":"coin|dice|spinner|marbles","counts":{"red":3,"blue":2}} | {"type":"ratio","a":3,"b":2} | {"type":"atom","element":"C"} | {"type":"molecule","formula":"H2O|CO2|O2|H2|N2|CH4|NH3|NaCl|HCl|O3|C6H12O6"} | {"type":"cell","kind":"plant|animal","focus":"nucleus|mitochondria|chloroplast|cell wall|membrane|vacuole"} | {"type":"photosynthesis","focus":"light|water|co2|oxygen|glucose"} | {"type":"watercycle","focus":"evaporation|condensation|precipitation|collection"} | {"type":"space","kind":"solar|moon|seasons|eclipse","focus":"mars"} | {"type":"forces","arrows":[{"dir":"right","size":10,"label":"push"}],"object":"box|car|ball"} | {"type":"circuit","kind":"series|parallel","bulbs":2,"closed":true} | {"type":"wave","kind":"transverse|longitudinal","focus":"amplitude|wavelength|frequency"} | {"type":"matter","state":"solid|liquid|gas"} | {"type":"chain","items":["grass","rabbit","fox"]} | {"type":"population","trait":"survive|chosen"} | {"type":"punnett","p1":"Bb","p2":"bb"} | {"type":"dna"} | {"type":"magnet"} | {"type":"earthlayers","focus":"crust|mantle|outer core|inner core"} | {"type":"energy","kind":"pendulum|coaster"} | {"type":"plant"}
+{"type":"graph","fn":"2x+3"} | {"type":"triangles","a":{"name":"ABC","sides":[3,4,5]},"b":{"name":"DEF","sides":[3,4,5]},"rule":"sss|sas|asa|aas|hl|similar|congruent"} | {"type":"triangle","name":"ABC","sides":[3,4,5],"squares":true} | {"type":"angles","kind":"parallel|triangle|pair","values":[65]} | {"type":"fraction","parts":[[3,4],[1,2]]} | {"type":"percent","value":35} | {"type":"balance","left":"2x+3","right":"11"} | {"type":"numberline","points":[-3,2],"hop":[-3,2]} | {"type":"points","points":[[2,3],[-1,4]],"line":true} | {"type":"bars","values":[3,5,7],"mean":true} | {"type":"solid","shape":"cube|prism|cylinder|cone|sphere|pyramid","r":2,"h":5,"l":4,"w":3} | {"type":"circle","r":3,"show":"radius|diameter|circumference|area"} | {"type":"rect","w":6,"h":4,"show":"area|perimeter"} | {"type":"power","base":2,"exp":3} | {"type":"probability","kind":"coin|dice|spinner|marbles","counts":{"red":3,"blue":2}} | {"type":"ratio","a":3,"b":2} | {"type":"atom","element":"C"} | {"type":"molecule","formula":"H2O|CO2|O2|H2|N2|CH4|NH3|NaCl|HCl|O3|C6H12O6"} | {"type":"cell","kind":"plant|animal","focus":"nucleus|mitochondria|chloroplast|cell wall|membrane|vacuole"} | {"type":"photosynthesis","focus":"light|water|co2|oxygen|glucose"} | {"type":"watercycle","focus":"evaporation|condensation|precipitation|collection"} | {"type":"space","kind":"solar|moon|seasons|eclipse","focus":"mars"} | {"type":"forces","arrows":[{"dir":"right","size":10,"label":"push"}],"object":"box|car|ball"} | {"type":"circuit","kind":"series|parallel","bulbs":2,"closed":true} | {"type":"wave","kind":"transverse|longitudinal","focus":"amplitude|wavelength|frequency"} | {"type":"matter","state":"solid|liquid|gas"} | {"type":"chain","items":["grass","rabbit","fox"]} | {"type":"population","trait":"survive|chosen"} | {"type":"punnett","p1":"Bb","p2":"bb"} | {"type":"dna"} | {"type":"magnet"} | {"type":"earthlayers","focus":"crust|mantle|outer core|inner core"} | {"type":"energy","kind":"pendulum|coaster"} | {"type":"plant"} | {"type":"organ","organ":"heart|lungs|brain|kidney|liver|eye|intestine","focus":"left ventricle"} (a lifelike organ; focus is one of its parts, e.g. heart: right atrium, left atrium, right ventricle, left ventricle, septum, valves, aorta, pulmonary artery, pulmonary veins, vena cava, coronary arteries; lungs: trachea, bronchi, left lung, right lung; brain: frontal lobe, parietal lobe, temporal lobe, occipital lobe, cerebellum, brainstem; eye: cornea, iris, pupil, lens, retina, optic nerve)
 Leave "model" out when none of these fits the beat.`;
 
-  return { specFor, fromText, topicSpec, sanitize, relevant, build, mathOf, parseFn, linearOf, TYPES, PROMPT, FITS };
+  return { specFor, fromText, topicSpec, sanitize, relevant, build, mathOf, parseFn, linearOf, organOf, ORGANS, ORGAN_PARTS, TYPES, PROMPT, FITS };
 }));

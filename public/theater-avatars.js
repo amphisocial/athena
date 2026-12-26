@@ -697,11 +697,46 @@
     }
     const p = buildPerson(THREE, a.id);
     p.scale = 1.9 * p.size;
+    // A lifelike model (people3d.js) takes over once it has loaded; until then, or if it
+    // can't load, the drawn person stays.
+    const BP = typeof window !== 'undefined' ? window.BoardsyPeople : null;
+    if (BP && BP.ready() && BP.has(a.id)) {
+      const root = new THREE.Group(); root.add(p.group);
+      let live = null;
+      BP.person(THREE, a.id).then((q) => { live = q; root.remove(p.group); root.add(q.group); })
+        .catch((e) => { if (typeof console !== 'undefined') console.warn('[avatar] lifelike model', e && e.message); });
+      return { group: root, kind: 'person', size: p.size, scale: p.scale, get lifelike() { return Boolean(live); },
+        update(t, dt, talking, mouth) { (live || p).update(t, dt, talking, mouth); } };
+    }
     return p;
   }
 
+  // A seated classmate that becomes a lifelike child once the model has loaded.
+  // Returns a group; group.userData.tick(t, dt) moves it.
+  function buildKidLive(THREE, i) {
+    const g = new THREE.Group(); const drawn = buildKid(THREE, i); g.add(drawn);
+    const BP = typeof window !== 'undefined' ? window.BoardsyPeople : null;
+    if (BP && BP.ready()) {
+      BP.kid(THREE, i, 'sit', { height: 1.95, hip: 0.12 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.tick = q.update; })
+        .catch(() => {});
+    }
+    return g;
+  }
+  // A walking helper for the 3D world: the drawn walker until the lifelike child loads.
+  // group.userData.walk(t, dt, speed) swings the legs either way.
+  function buildWalkerLive(THREE, i, top) {
+    const g = new THREE.Group(); const drawn = buildWalker(THREE, i, top); g.add(drawn);
+    g.userData.walk = (t, dt, speed) => { const sw = Math.sin(t * 9) * 0.4 * speed; const ll = drawn.getObjectByName('legL'); const lr = drawn.getObjectByName('legR'); if (ll) ll.rotation.x = sw; if (lr) lr.rotation.x = -sw; };
+    const BP = typeof window !== 'undefined' ? window.BoardsyPeople : null;
+    if (BP && BP.ready()) {
+      BP.kid(THREE, i, 'walk', { height: 1.45 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.walk = (t, dt, speed) => q.update(t, dt, speed); })
+        .catch(() => {});
+    }
+    return g;
+  }
+
   const API = {
-    LIST, DEFAULT, get, voiceStyle, build, buildKid, buildWalker, LOOKS,
+    LIST, DEFAULT, get, voiceStyle, build, buildKid, buildWalker, buildKidLive, buildWalkerLive, LOOKS,
     get ACCENTS() { return accentsNow(); },
     accentName: (id) => (accent(id) || accentsNow()[0]).name
   };

@@ -33,6 +33,9 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 .wd-pad button.on { background: #2563eb; color: #fff; }
 .wd-pad .up { left: 52px; top: 0; } .wd-pad .down { left: 52px; bottom: 0; } .wd-pad .left { left: 0; top: 52px; } .wd-pad .right { right: 0; top: 52px; }
 .touch .wd-pad { display: block; }
+.wd-zoom { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); display: flex; flex-direction: column; gap: 8px; }
+.wd-zoom button { width: 46px; height: 46px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .88); color: #0f1e35; font: 700 24px/46px Inter, system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .touch .wd-say { left: 12px; transform: none; width: calc(100% - 24px - 170px); min-width: 0; flex-wrap: wrap; }
 @media (max-width: 520px) {
   .touch .wd-say { width: calc(100% - 24px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }

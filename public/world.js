@@ -59,12 +59,19 @@
   let scene = null;
   let world = null;       // the hallway being shown: { doors, length, back, ... }
 
+  // Zoom works like a camera lens: pinch, scroll or the + and − buttons narrow or widen the view.
+  let baseFov = 70; let zoomF = 1;
+  function lens() {
+    camera.fov = (2 * Math.atan(Math.tan((baseFov * Math.PI) / 360) / zoomF) * 180) / Math.PI;
+    camera.updateProjectionMatrix();
+  }
+  function zoomBy(f) { zoomF = Math.min(3.5, Math.max(0.8, zoomF * f)); lens(); }
   function resize() {
     const w = window.innerWidth; const h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w < h ? 82 : 70;    // a wider view when a phone is held upright
-    camera.updateProjectionMatrix();
+    baseFov = w < h ? 82 : 70;    // a wider view when a phone is held upright
+    lens();
   }
   window.addEventListener('resize', resize);
   resize();
@@ -150,6 +157,7 @@
   // so the halls feel alive. They are part of the scenery.
   function makeHelper(color, i) {
     const AV = window.TheaterAvatars;
+    if (AV && AV.buildWalkerLive) { try { return AV.buildWalkerLive(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
     if (AV && AV.buildWalker) { try { return AV.buildWalker(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
     const h = new THREE.Group();
     const m = (c) => new THREE.MeshLambertMaterial({ color: c });
@@ -475,9 +483,12 @@
   // Drag sideways on the scene to look around; a tap on a door walks there.
   const ray = new THREE.Raycaster();
   let drag = null;
+  const zoomer = window.BoardsyZoom ? window.BoardsyZoom.attach(canvas, zoomBy) : null;
+  if (zoomer) zoomer.buttons($('#zoomIn'), $('#zoomOut'));
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: me.yaw, moved: false }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) return;
+    if (zoomer && zoomer.pinching) { drag.moved = true; drag.x = e.clientX; drag.yaw = me.yaw; return; }
     const dx = e.clientX - drag.x;
     if (Math.abs(dx) > 6) drag.moved = true;
     if (drag.moved) { me.yaw = drag.yaw - dx * 0.006; auto = null; }
@@ -581,9 +592,12 @@
         m.rotation.y = Math.atan2(dx, dz);
         const v = Math.min(dist, 1.6 * dt);
         m.position.x += (dx / dist) * v; m.position.z += (dz / dist) * v;
-        const sw = Math.sin(t * 9) * 0.4;
-        const ll = m.getObjectByName('legL'); const lr = m.getObjectByName('legR');
-        if (ll) ll.rotation.x = sw; if (lr) lr.rotation.x = -sw;
+        if (m.userData.walk) m.userData.walk(t, dt, 1);
+        else {
+          const sw = Math.sin(t * 9) * 0.4;
+          const ll = m.getObjectByName('legL'); const lr = m.getObjectByName('legR');
+          if (ll) ll.rotation.x = sw; if (lr) lr.rotation.x = -sw;
+        }
       } else {
         // Through the door, then back at the start of the hall a moment later.
         m.position.set((Math.random() - 0.5) * 2, 0, 1 + Math.random() * 2);

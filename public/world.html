@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/world.css?v=world2" />
-  <script src="/i18n.js?v=lang2"></script>
+  <link rel="stylesheet" href="/world.css?v=zoom1" />
+  <script src="/i18n.js?v=organ1"></script>
 </head>
 <body data-page="world">
   <div class="wd-app" id="app">
@@ -34,6 +34,10 @@
 
     <p class="wd-hint" id="hint">Arrow keys to walk · Click a door to go there</p>
 
+    <div class="wd-zoom" role="group" aria-label="Zoom">
+      <button type="button" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+      <button type="button" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+    </div>
     <div class="wd-pad" id="pad" aria-hidden="true">
       <button type="button" data-key="up" class="up">▲</button>
       <button type="button" data-key="left" class="left">◀</button>
@@ -69,8 +73,13 @@
   </dialog>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="/theater-avatars.js?v=people1"></script>
-  <script src="/world.js?v=lang2"></script>
+  <script src="/vendor/GLTFLoader.r128.js"></script>
+  <script src="/vendor/meshopt_decoder.r128.js"></script>
+  <script src="/vendor/SkeletonUtils.r128.js"></script>
+  <script src="/people3d.js?v=p2"></script>
+  <script src="/theater-avatars.js?v=people2"></script>
+  <script src="/zoom3d.js?v=z1"></script>
+  <script src="/world.js?v=people1"></script>
   <script src="/theater-link.js?v=theater1" defer></script>
 </body>
 </html>
