@@ -78,7 +78,7 @@
     $('#setTitle').textContent = data.title;
     const titles = (data.topics || []).map((t) => t.title);
     const g = data.topics && data.topics[0] ? `Grade ${data.topics[0].grade} · ` : '';
-    const lv = data.level && data.level !== 'mixed' ? ` · ${cap(data.level)}` : data.level === 'mixed' ? ' · Easy to hard' : '';
+    const lv = data.level && data.level !== 'mixed' ? (data.level === 'hard' ? ' · Hard, SAT style' : ` · ${cap(data.level)}`) : data.level === 'mixed' ? ' · Easy to hard' : '';
     $('#setSub').textContent = `${g}${titles.length > 2 ? `${titles.length} topics` : titles.join(', ')}${lv}`;
     $('#kindLabel').textContent = KIND_LABEL[data.kind] || 'Practice';
     paintTools();

@@ -216,6 +216,12 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   const hardSet = await practice.make([topicA], practice.cleanRequest({ kind: 'word', level: 'hard', topicIds: [topicA.id], fresh: true }), { callAI: levelAI });
   ok('a hard set keeps only hard problems, asking again when too few come back hard', tries === 2 && hardSet.items.length === 3 && hardSet.items.every((x) => x.level === 'hard'));
   ok('the prompt insists on the level asked for and on the topic itself', /Every item must be HARD/.test(practice.buildPrompt([topicA], practice.cleanRequest({ kind: 'word', level: 'hard', topicIds: [topicA.id] }))) && /topic as it is named/.test(practice.buildPrompt([topicA], practice.cleanRequest({ kind: 'questions', topicIds: [topicA.id] }))));
+  const sci = { id: 'science-g8-x', title: "Newton's laws of motion", strand: 'Physical science', grade: 8, subject: 'science', content: '' };
+  const hardMath = practice.buildPrompt([topicA], practice.cleanRequest({ kind: 'questions', level: 'hard', topicIds: [topicA.id] }));
+  const hardSci = practice.buildPrompt([sci], practice.cleanRequest({ kind: 'questions', level: 'hard', topicIds: [sci.id] }));
+  const easyMath = practice.buildPrompt([topicA], practice.cleanRequest({ kind: 'questions', level: 'easy', topicIds: [topicA.id] }));
+  ok('hard questions are written SAT style: context to read, linked steps, wrong choices from real mistakes', /SAT style for math/.test(hardMath) && /real mistake/.test(hardMath) && /max 80 words/.test(hardMath));
+  ok('hard science questions use evidence the way the SAT does, and easy ones stay simple', /SAT style for this subject/.test(hardSci) && /evidence/.test(hardSci) && !/SAT/.test(easyMath));
   ok('the right choice can be named by its text', practice.answerIndex('$1.25 per bottle', ['$1.50 per bottle', '$1.25 per bottle']) === 1 && practice.answerIndex('B', ['x', 'y']) === 1 && practice.answerIndex('9 cups', ['1', '2']) === -1);
   let noCheck = '';
   try { await practice.make([topicB], practice.cleanRequest({ kind: 'questions', topicIds: [topicB.id], fresh: true }), { callAI: async (p) => (/answer key/.test(p) ? 'no idea' : fakeAI(p)) }); } catch (e) { noCheck = String(e.status); }
