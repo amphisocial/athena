@@ -108,7 +108,12 @@
     const L = T.lesson;
     if (!L) return '';
     if (step < 0) return [avInfo().hello, L.hook].filter(Boolean).join(' ');
-    if (step < nBeats()) return (L.beats[step] && (L.beats[step].say || L.beats[step].board)) || '';
+    if (step < nBeats()) {
+      const line = (L.beats[step] && (L.beats[step].say || L.beats[step].board)) || '';
+      // Now and then the character adds one of their fun lines.
+      const q = avInfo().quips;
+      return step % 2 === 1 && q && q.length && line ? `${q[Math.floor(step / 2) % q.length]} ${line}` : line;
+    }
     const ck = checkInfo();
     if (ck) {
       if (T.reveal) return revealText();
@@ -686,6 +691,9 @@
     const SKIN = [0xf1c9a5, 0xd9a066, 0x8d5524, 0xe0ac69, 0xc68642, 0xffdbac];
     const kids = new THREE.Group(); scene.add(kids);
     function makeKid(i) {
+      if (AV && AV.buildKid) {
+        try { const kd = AV.buildKid(THREE, i); kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); return k; } catch (e) { console.error('[theater] kid', e); }
+      }
       const k = new THREE.Group();
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.8, 12), mat(KID_COLORS[i % KID_COLORS.length]));
       body.position.y = 0.4;
@@ -1167,7 +1175,7 @@
     if (!AV) return;
     const locked = isStudent();
     const cur = curAv();
-    $('#avatarList').innerHTML = AV.LIST.map((a) => `<button type="button" class="th-av${a.id === cur.avatar ? ' is-on' : ''}" data-avatar="${esc(a.id)}" aria-pressed="${a.id === cur.avatar}"${locked ? ' disabled' : ''}>
+    $('#avatarList').innerHTML = AV.LIST.map((x) => AV.get(x.id)).map((a) => `<button type="button" class="th-av${a.id === cur.avatar ? ' is-on' : ''}" data-avatar="${esc(a.id)}" aria-pressed="${a.id === cur.avatar}"${locked ? ' disabled' : ''}>
       <span class="th-av-face" aria-hidden="true">${a.emoji}</span><b>${esc(a.name)}</b><small>${esc(a.blurb)}</small></button>`).join('');
     const own = AV.get(cur.avatar);
     const have = (lang) => !Owl.hasLang || !Owl.voiceInfo || !Owl.voiceInfo() || Owl.hasLang(lang);
