@@ -556,6 +556,8 @@
     scene.add(spot, spot.target);
     // A cool light from behind the stage outlines the people against the dark room.
     const rim = new THREE.DirectionalLight(0xbfd7ff, 0.45); rim.position.set(4, 9, -14); scene.add(rim);
+    // A warm light from the seats lights the faces of the people on stage.
+    const key = new THREE.DirectionalLight(0xfff0dc, 0.9); key.position.set(2, 6, 14); scene.add(key);
     // Soft shadows under the people and the model, on computers only (phones stay fast).
     const shadows = !touch && !!renderer.shadowMap;
     if (shadows) {

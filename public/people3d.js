@@ -213,7 +213,7 @@
     return { cape };
   }
 
-  function prepare(THREE, src) {
+  function prepare(THREE, src, lift) {
     const model = THREE.SkeletonUtils.clone(src);
     model.traverse((o) => {
       if (!o.isMesh) return;
@@ -225,6 +225,9 @@
         if (API.linear) ['map', 'emissiveMap'].forEach((k) => { if (m[k]) { m[k].encoding = THREE.LinearEncoding; m[k].needsUpdate = true; } });
         if (m.map) m.map.anisotropy = 4;
         m.roughness = Math.max(m.roughness, 0.55); m.metalness = 0;
+        // A soft glow from their own colours keeps faces and clothes readable under
+        // the stage lights, the way game characters stand out from a dark room.
+        if (m.map && lift > 0) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = lift; }
       });
     });
     return model;
@@ -235,7 +238,7 @@
   function person(THREE, id) {
     const c = CAST[id]; if (!c) return Promise.reject(new Error('no lifelike model'));
     return fetchModel(THREE, c.file).then((src) => {
-      const model = prepare(THREE, src);
+      const model = prepare(THREE, src, API.lift);
       const R = rig(THREE, model);
       const m = measure(THREE, model, R);
       const H = m.top - m.floor;
@@ -297,7 +300,7 @@
     const o = opts || {};
     const file = KIDS[((i % KIDS.length) + KIDS.length) % KIDS.length];
     return fetchModel(THREE, file).then((src) => {
-      const model = prepare(THREE, src);
+      const model = prepare(THREE, src, API.kidLift);
       const R = rig(THREE, model);
       const m = measure(THREE, model, R);
       const fit = (o.height || 1.45) / (m.top - m.floor);
@@ -340,7 +343,7 @@
     });
   }
 
-  const API = { linear: true, ready: () => Boolean(hasLoaders()), has: (id) => Boolean(CAST[id]), person, kid, KIDS: KIDS.length, CAST, _cache: cache, _rig: rig };
+  const API = { linear: true, lift: 0.22, kidLift: 0.05, ready: () => Boolean(hasLoaders()), has: (id) => Boolean(CAST[id]), person, kid, KIDS: KIDS.length, CAST, _cache: cache, _rig: rig };
   if (typeof window !== 'undefined') window.BoardsyPeople = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
