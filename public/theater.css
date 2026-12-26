@@ -1,3 +1,5 @@
+/* Anything marked hidden stays hidden, whatever display a rule below gives it. */
+[hidden] { display: none !important; }
 /* theater.css: Boardsy's 3D theater, where Athena teaches on a big stage. */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #140c1f; overflow: hidden; }
@@ -62,9 +64,10 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 .th-flat-owl { font-size: 64px; transition: transform .2s; }
 .th-flat-owl.is-talking { animation: thBob .5s infinite alternate; }
 @keyframes thBob { to { transform: translateY(-6px) rotate(-4deg); } }
-.th-flat-board { flex: 1; min-width: 0; }
-.th-flat-board canvas { width: 100%; height: auto; display: block; border-radius: 10px; border: 8px solid #7c4a1e; background: #fff; touch-action: none; }
+.th-flat-board { flex: 1 1 auto; width: 100%; min-width: 0; }
+.th-flat-board canvas { width: 100%; height: auto; aspect-ratio: 2 / 1; display: block; border-radius: 10px; border: 8px solid #7c4a1e; background: #fff; touch-action: none; }
 .th-flat-note { color: #cbd5e1; font-size: 13px; margin: 10px 0 0; text-align: center; }
+.th-flat-why { color: #94a3b8; font-size: 11px; margin: 4px 0 0; text-align: center; }
 .th-flat.is-drawing canvas { cursor: crosshair; }
 
 /* sheets */
@@ -110,9 +113,12 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
   .th-brand span { display: none; }
   .th-title b { font-size: 14px; }
   .th-chip { padding: 9px 11px; font-size: 13px; }
-  .th-views { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 190px); flex-direction: row; flex-wrap: wrap; right: 12px; }
+  /* Views sit in a row under the header, reactions down the right edge, so the
+     caption at the bottom never covers them. */
+  .th-views { top: calc(env(safe-area-inset-top, 0px) + 62px); bottom: auto; left: 10px; right: 10px; flex-direction: row; flex-wrap: wrap; }
+  .th-views button { padding: 8px 10px; }
   .th-views .th-room { margin-top: 0; }
-  .th-react { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 240px); flex-direction: row; }
+  .th-react { top: calc(env(safe-area-inset-top, 0px) + 112px); bottom: auto; right: 10px; flex-direction: column; }
   .th-react button { width: 40px; height: 40px; font-size: 19px; }
   .th-btn { min-width: 42px; height: 42px; padding: 0 10px; font-size: 14px; }
   .th-cap p { font-size: 15px; }

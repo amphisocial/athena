@@ -254,6 +254,10 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('live classes run on /ws/theater', /pathname === '\/ws\/theater' \? theaterWss/.test(server) && th.includes('/ws/theater') && fs.existsSync(path.join(__dirname, '..', 'server', 'theater-live.js')));
   ok('every learning page has a 3D mode button, and topic sheets offer the theater', ['start', 'learn', 'practice', 'teach', 'world'].every((f) => pub(`${f}.html`).includes('/theater-link.js'))
     && pub('start.js').includes('/theater?t=') && pub('world.js').includes('/theater?t=') && pub('teach.js').includes('/theater?t='));
+  // Phones: Athena's voice wakes on the first tap, and the theater falls back to the flat board if 3D can't start or stops.
+  const av = pub('learn-avatar.js');
+  ok("Athena's voice wakes on the first tap and offers 'Tap to hear Athena' when a phone blocks it", ['function unlock', "'pointerdown', 'touchend', 'keydown', 'click'", 'Tap to hear Athena', 'current.retry'].every((x) => av.includes(x)));
+  ok('the 3D theater falls back to the flat board, with the reason, if 3D fails to start or to draw', ['function goFlat', 'scene3d.onFail', 'WEBGL_lose_context', 'flatWhy'].every((x) => th.includes(x)) && /\[hidden\] \{ display: none !important; \}/.test(pub('theater.css')));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
