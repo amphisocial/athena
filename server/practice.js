@@ -26,8 +26,8 @@ function cleanRequest(body) {
 
 const LEVEL_WORDS = {
   easy: 'EASY: one step, recall and direct use of the idea, small friendly numbers.',
-  medium: 'MEDIUM: two steps, apply the idea in a slightly new situation.',
-  hard: 'HARD: several steps or a deeper why-question, still fair for the grade.',
+  medium: 'MEDIUM: two steps, apply the idea in a slightly new situation, with the kind of numbers the topic is about.',
+  hard: 'HARD: at least three steps, or a deeper why-question. Use the harder numbers the topic is about (fractions, decimals, negatives) where they fit. No one-step problems. Still fair for the grade.',
   mixed: 'MIXED: about a third easy, a third medium and a third hard, easiest first.'
 };
 
@@ -38,6 +38,8 @@ function buildPrompt(topics, req) {
   const who = `${gradeText(t0.grade)} ${t0.subject} students`;
   const head = `You write practice for ${who}.\nTopic${topics.length > 1 ? 's' : ''}:\n${list}\n${background}`;
   const n = req.count;
+  const levelRule = req.level === 'mixed' ? '' : ` Every item must be ${req.level.toUpperCase()}: set "level" to "${req.level}" on each, and do not slip in easier items.`;
+  const focus = ' Each item must practise the topic as it is named (if the topic says fractions, use fractions), not an easier skill from an earlier grade.';
   if (req.kind === 'flashcards') {
     return `${head}
 Write ${n} flashcards. The front is a short question, term or problem (max 20 words). The back is the answer a student should give, in one or two plain sentences (max 35 words). Cover the most important ideas${topics.length > 1 ? ', spread across the topics' : ''}. Use small numbers and everyday words.
@@ -46,13 +48,13 @@ Return JSON only: {"title": "short set title", "items": [{"front": "...", "back"
   }
   if (req.kind === 'word') {
     return `${head}
-Write ${n} word problems set in real life a ${who.replace(' students', '')} student knows (school, sports, shopping, cooking, travel, games). ${LEVEL_WORDS[req.level]}
+Write ${n} word problems set in real life a ${who.replace(' students', '')} student knows (school, sports, shopping, cooking, travel, games). ${LEVEL_WORDS[req.level]}${levelRule}${focus}
 For each problem, first work it out yourself in 2 to 5 short steps, then write 4 answer choices: the correct result and three wrong results from common mistakes. The last step must state the correct result, and "answer" must be copied exactly from that choice.
 
 Return JSON only: {"title": "short set title", "items": [{"q": "the problem (max 60 words)", "steps": ["step 1", "step 2"], "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "why": "one sentence on the key idea", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
   }
   return `${head}
-Write ${n} multiple-choice questions. ${LEVEL_WORDS[req.level]}${topics.length > 1 ? ' Spread the questions across the topics.' : ''}
+Write ${n} multiple-choice questions. ${LEVEL_WORDS[req.level]}${levelRule}${focus}${topics.length > 1 ? ' Spread the questions across the topics.' : ''}
 For each question, first work out the correct answer yourself, then write 4 choices: the correct one and three wrong ones from mistakes students really make. "answer" must be copied exactly from the correct choice.
 
 Return JSON only: {"title": "short set title", "items": [{"q": "the question (max 40 words)", "why": "one sentence on why the answer is right", "choices": ["...", "...", "...", "..."], "answer": "the exact text of the correct choice", "level": "easy|medium|hard", "topic": "which topic it is from"}]}`;
@@ -149,6 +151,10 @@ async function make(topics, req, { callAI }) {
   if (!callAI) throw Object.assign(new Error('Athena is busy right now. Try again in a minute.'), { status: 503 });
   let result = null;
   const need = Math.min(3, req.count);
+  // A set asked for at one level keeps only items at that level; a second
+  // try is made when too few match, and only then are off-level items kept.
+  const onLevel = (items) => (req.level === 'mixed' ? items : items.filter((it) => it.level === req.level));
+  let fallback = null;
   for (let attempt = 0; attempt < 2 && !result; attempt++) {
     // eslint-disable-next-line no-await-in-loop
     const draft = normalize(safeJson(await callAI(buildPrompt(topics, req))), topics, req);
@@ -156,8 +162,12 @@ async function make(topics, req, { callAI }) {
     // eslint-disable-next-line no-await-in-loop
     const checked = await verify(draft.items, topics, callAI);
     // If the check itself could not run, nothing is shown rather than an unchecked key.
-    if (checked && checked.length >= need) result = Object.assign(draft, { items: checked });
+    if (!checked || checked.length < need) continue;
+    const matching = onLevel(checked);
+    if (matching.length >= need) result = Object.assign(draft, { items: matching });
+    else if (!fallback) fallback = Object.assign(draft, { items: checked });
   }
+  if (!result) result = fallback;
   if (!result) throw Object.assign(new Error("Athena couldn't write these just now. Try again."), { status: 502 });
   result.topics = topics.map((t) => ({ id: t.id, title: t.title, grade: t.grade, subject: t.subject }));
   cache.set(key, result);
