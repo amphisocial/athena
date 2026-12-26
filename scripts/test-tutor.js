@@ -110,9 +110,9 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('tutor AI calls share a site-wide budget', /TUTOR_AI_PER_MINUTE/.test(server) && /TUTOR_AI_PER_DAY/.test(server) && /tutorCalls\.push/.test(server));
 
   console.log('\nAI provider choice');
-  ok('Groq is a provider, picked first when its key is set', /provider === 'groq'\) return callGroq\(prompt\)/.test(server)
+  ok('Groq is a provider, picked first when its key is set', /provider === 'groq'\) text = await callGroq\(full\)/.test(server)
     && server.indexOf("if (process.env.GROQ_API_KEY) return 'groq'") < server.indexOf("if (process.env.GEMINI_API_KEY) return 'gemini'"));
-  ok('AI_PROVIDER=gemini still selects Gemini', /google: 'gemini', gemini: 'gemini'/.test(server) && /provider === 'gemini'\) return callGemini\(prompt\)/.test(server));
+  ok('AI_PROVIDER=gemini still selects Gemini', /google: 'gemini', gemini: 'gemini'/.test(server) && /provider === 'gemini'\) text = await callGemini\(full\)/.test(server));
   ok('no retired Gemini 1.5 default', !/gemini-1\.5/.test(server));
   ok('every text feature goes through callProviderRaw', !/text = await call(Claude|Gemini|OpenAI)\(prompt\)/.test(server));
 
@@ -154,6 +154,62 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
     try { await g.callGroq('hi'); } catch (e) { msg = e.message; }
     ok('a bad key is reported, not hidden by retries', msg === 'Invalid API Key' && g.asked.length === 1);
   }
+
+  // AI math reaches students as plain math, not LaTeX code.
+  console.log('\nPlain math');
+  const { plainMath, plainMathReply } = require('../server/plain-math');
+  const pm = [
+    ['\\(\\sqrt{2}\\)', '√2'], ['\\(\\pi\\)', 'π'], ['\\(\\frac{7}{9}\\)', '7/9'], ['\\(e\\)', 'e'],
+    ['Solve \\(x^2 + 3x - 4 = 0\\)', 'Solve x² + 3x - 4 = 0'], ['\\frac{a+b}{2c}', '(a+b)/(2c)'],
+    ['\\(\\sqrt[3]{27} = 3\\)', '∛27 = 3'], ['\\(90^\\circ\\)', '90°'], ['\\(\\sin\\theta = \\frac{3}{5}\\)', 'sin θ = 3/5'],
+    ['\\(\\mathbb{Q}\\)', 'ℚ'], ['2^{-3} = \\frac{1}{8}', '2⁻³ = 1/8'], ['\\(10\\%\\)', '10%'],
+    ['It costs $5 and $10.', 'It costs $5 and $10.'], ['Plain words, no math.', 'Plain words, no math.']
+  ];
+  const wrong = pm.filter(([input, want]) => plainMath(input) !== want).map(([input, want]) => `${input} -> ${plainMath(input)} (want ${want})`);
+  ok('LaTeX turns into plain math, other text is untouched', !wrong.length, wrong.join('; '));
+  const reply = plainMathReply(JSON.stringify({ cards: [{ front: 'Which is rational?', choices: ['\\(\\sqrt{2}\\)', '\\(\\frac{7}{9}\\)'], imageUrl: 'https://x/a_{1}.png' }] }));
+  const card = JSON.parse(reply).cards[0];
+  ok('quiz choices in an AI reply are cleaned and stay valid JSON', card.choices.join('|') === '√2|7/9' && card.imageUrl === 'https://x/a_{1}.png');
+  ok('every AI feature gets the plain-math rule and cleaning', /const full = `\$\{prompt\}\\n\\n\$\{PLAIN_MATH_RULE\}`/.test(server) && /return plainMathReply\(text\)/.test(server));
+  ok('sets saved before the fix are shown as plain math', /cards: plainMathDeep\(set\.cards/.test(server) && /cards: plainMathDeep\(s\.cards/.test(server) && /toBank = \(s\) => plainMathDeep/.test(server));
+
+  // Practice made on the fly: flashcards, easy/medium/hard questions, word problems, tests.
+  console.log('\nPractice');
+  const practice = require('../server/practice');
+  const topicA = { id: 'math-g7-x-a', title: 'Proportions', strand: 'Ratios', grade: 7, subject: 'math', content: 'Two ratios are equal.' };
+  const topicB = { id: 'math-g7-x-b', title: 'Percents', strand: 'Ratios', grade: 7, subject: 'math', content: '' };
+  const r0 = practice.cleanRequest({ kind: 'nope', level: 'silly', topicIds: 'a,b,a', count: 999 });
+  ok('requests are cleaned: unknown kind and level fall back, repeats dropped, count capped',
+    r0.kind === 'questions' && r0.level === 'medium' && r0.topicIds.join() === 'a,b' && r0.count === 20);
+  ok('a test defaults to mixed levels', practice.cleanRequest({ kind: 'test', topicIds: ['a'] }).level === 'mixed');
+  const qItem = (level, answer) => ({ q: `Q ${level}`, choices: ['1', '2', '3', '4'], answer, why: 'because', level, topic: 'Percents' });
+  let asked = 0;
+  const fakeAI = async (prompt) => {
+    asked += 1;
+    if (/flashcards/.test(prompt)) return JSON.stringify({ title: 'Cards', items: [{ front: 'a', back: 'b' }, { front: 'c', back: 'd' }, { front: 'e', back: 'f' }, { front: '', back: 'x' }] });
+    return 'Here you go: ' + JSON.stringify({ title: 'Mix', items: [qItem('hard', 1), qItem('easy', 0), { q: 'bad', choices: ['1', '1'], answer: 0 }, qItem('medium', 9), qItem('medium', 2), qItem('easy', 3)] });
+  };
+  const reqMix = practice.cleanRequest({ kind: 'test', topicIds: [topicA.id, topicB.id], count: 10 });
+  ok('the prompt names every topic and asks for mixed levels', /Proportions/.test(practice.buildPrompt([topicA, topicB], reqMix)) && /MIXED/.test(practice.buildPrompt([topicA, topicB], reqMix)));
+  const mix = await practice.make([topicA, topicB], reqMix, { callAI: fakeAI });
+  ok('bad questions are dropped (repeated choices, answer out of range)', mix.items.length === 4);
+  ok('a mixed test runs easy to hard', mix.items.map((x) => x.level).join() === 'easy,easy,medium,hard');
+  const before = asked;
+  const again = await practice.make([topicA, topicB], reqMix, { callAI: fakeAI });
+  ok('the same request is served from the cache without asking the AI again', again.cached && asked === before);
+  const cards = await practice.make([topicA], practice.cleanRequest({ kind: 'flashcards', topicIds: [topicA.id] }), { callAI: fakeAI });
+  ok('flashcards keep only cards with both sides', cards.items.length === 3 && cards.level === null);
+  let failMsg = '';
+  try { await practice.make([topicA], practice.cleanRequest({ kind: 'word', topicIds: [topicA.id], fresh: true }), { callAI: async () => 'sorry, no' }); } catch (e) { failMsg = `${e.status} ${e.message}`; }
+  ok('a reply with no usable items gives a friendly error', /^502 /.test(failMsg));
+  const lib = practice.toCards('word', [Object.assign(qItem('hard', 2), { steps: ['add', 'divide'] })]);
+  ok('saved questions become library quiz cards with the right answer and steps', lib[0].type === 'quiz' && lib[0].back === '3' && /Steps: add → divide/.test(lib[0].explanation) && lib[0].difficulty === 'hard');
+  const slides = practice.toSlides('Ratios', [{ front: 'a', back: 'b' }, { front: 'c', back: 'd' }], 'Proportions');
+  ok('flashcards turn into a slide deck: title, one per card, recap', slides.length === 4 && slides[0].layout === 'title' && slides[1].front === 'a' && slides[3].layout === 'closing');
+  ok('practice routes and pages are wired up', /app\.post\('\/api\/practice\/make'/.test(server) && /app\.post\('\/api\/practice\/save', requireUser/.test(server) && /app\.get\('\/start'/.test(server) && /app\.get\('\/practice'/.test(server));
+  const pub = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', 'public', f), 'utf8');
+  ok('first-time visitors to the home page are sent to the simple start', /location\.replace\('\/start'/.test(pub('index.html')) && /boardsy\.start\.v1/.test(pub('start.js')));
+  ok('the start page asks who, which grade and which subject', ['data-role="student"', 'data-role="parent"', 'data-role="teacher"', 'id="gradePick"', 'data-subject="science"'].every((x) => pub('start.html').includes(x)));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -169,6 +169,7 @@ const db = require('./db');
 // The public "Learning" catalog (Massachusetts topics by grade & subject).
 // Its own typed table, seeded from curriculum-data.js after db.init().
 const curriculum = require('./curriculum');
+const { plainMathDeep, plainMathReply, PLAIN_MATH_RULE } = require('./plain-math');
 
 // ensureStore is now a no-op kept for the few places that call it; the DB
 // schema is created by db.init() at boot.
@@ -1020,12 +1021,17 @@ async function askVisionAI({ instructions, imageDataUrl }) {
 // If AI_PROVIDER is unset, the first provider with an API key configured wins.
 // Provider-agnostic raw call used by the notes/quiz module - same routing
 // as generateWithProvider but returns the raw model text for JSON parsing.
+// Every reply is passed through plainMathReply, so math a model writes as
+// LaTeX (\frac{7}{9}) reaches students as plain math (7/9).
 async function callProviderRaw(prompt) {
   const provider = resolveProvider();
-  if (provider === 'groq') return callGroq(prompt);
-  if (provider === 'gemini') return callGemini(prompt);
-  if (provider === 'openai') return callOpenAI(prompt);
-  return callClaude(prompt);
+  const full = `${prompt}\n\n${PLAIN_MATH_RULE}`;
+  let text;
+  if (provider === 'groq') text = await callGroq(full);
+  else if (provider === 'gemini') text = await callGemini(full);
+  else if (provider === 'openai') text = await callOpenAI(full);
+  else text = await callClaude(full);
+  return plainMathReply(text);
 }
 
 function resolveProvider() {
@@ -1811,7 +1817,9 @@ const getSet = (req, res) => {
   const store = readStore();
   const set = store.quizlets.find((candidate) => candidate.id === req.params.id);
   if (!userCanReadQuizlet(req.user, set, store)) return res.status(404).json({ error: 'Study set not found.' });
-  res.json({ set, quizlet: set });
+  // Sets made before the plain-math fix may still hold LaTeX; show it as math.
+  const shown = { ...set, title: plainMathDeep(set.title), cards: plainMathDeep(set.cards || []) };
+  res.json({ set: shown, quizlet: shown });
 };
 
 const deleteSet = (req, res) => {
@@ -1915,7 +1923,7 @@ app.get('/api/live/question-banks', requireUser, (req, res) => {
   }
   const haveContext = Boolean(ctxTopicId || ctxTopic);
 
-  const toBank = (s) => ({
+  const toBank = (s) => plainMathDeep({
     id: s.id, title: s.title || 'Untitled set',
     subject: s.subject || s.category || '', topic: s.topic || '',
     owned: true, creator: 'You',
@@ -2283,7 +2291,7 @@ app.get('/api/public/lesson/:id', (req, res) => {
   const s = store.quizlets.find((x) => (x.shareToken === key || (x.id === key && x.public)) && (x.public || x.shared || x.isLive));
   if (!s) return res.status(404).json({ error: 'This lesson is not available.' });
   res.json({
-    set: { id: s.id, title: s.title, cards: s.cards || [], format: s.format,
+    set: { id: s.id, title: plainMathDeep(s.title), cards: plainMathDeep(s.cards || []), format: s.format,
       subject: s.subject || '', grade: s.grade || '', topic: s.topic || '',
       isLive: Boolean(s.isLive), creator: creatorName(store, s.ownerId), rating: ratingSummary(s) }
   });
@@ -2976,6 +2984,69 @@ app.post('/api/tutor/ask', async (req, res) => {
   }
 });
 
+// ---- Practice made on the fly (/practice) ---------------------------------
+// Flashcards, easy/medium/hard questions, word problems and timed tests for
+// the topics someone picks on /start. Public like the tutor, and inside the
+// same per-IP limit and site-wide AI budget. Saving to a library needs an
+// account; a saved set gets the library's PDF, slides and share-link tools.
+const practice = require('./practice');
+const PRACTICE_PER_HOUR = Number(process.env.PRACTICE_PER_HOUR || 30);
+
+app.post('/api/practice/make', async (req, res) => {
+  try {
+    const r = practice.cleanRequest(req.body);
+    if (!r.topicIds.length) return res.status(400).json({ error: 'Pick a topic first.' });
+    const found = await Promise.all(r.topicIds.map((tid) => curriculum.getTopicContent(db, tid)));
+    const topics = found.filter(Boolean);
+    if (!topics.length) return res.status(404).json({ error: 'Topic not found.' });
+    const key = `${topics.map((t) => t.id).sort().join(',')}|${r.kind}|${r.level}|${r.count}`;
+    if ((r.fresh || !practice._cache.has(key)) && !tutorAllowed(req, PRACTICE_PER_HOUR)) {
+      return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
+    }
+    if (!hasAIKey()) return res.status(503).json({ error: "Athena can't make practice right now." });
+    const out = await practice.make(topics, r, { callAI: tutorAI() });
+    res.json(out);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    console.error('practice make failed:', e.message);
+    res.status(500).json({ error: "Athena couldn't make that just now. Try again." });
+  }
+});
+
+app.post('/api/practice/save', requireUser, async (req, res) => {
+  try {
+    const usage = canCreateSet(req.user);
+    if (!usage.ok) return res.status(429).json({ error: `Daily limit reached for your ${publicUser(req.user).planLabel} plan. Try again tomorrow.`, usage });
+    const kind = practice.KINDS.includes(req.body.kind) ? req.body.kind : 'questions';
+    const items = Array.isArray(req.body.items) ? req.body.items.slice(0, 60) : [];
+    const topic = req.body.topicId ? await curriculum.getTopicContent(db, req.body.topicId) : null;
+    const title = String(req.body.title || (topic && topic.title) || 'Practice').trim().slice(0, 90);
+    // Flashcards can also be saved as a slide deck for the board.
+    const asSlides = kind === 'flashcards' && req.body.as === 'slides';
+    const format = asSlides ? 'slides' : kind === 'flashcards' ? 'flashcard' : 'quiz';
+    const raw = asSlides ? practice.toSlides(title, items, topic && topic.title) : practice.toCards(kind, items);
+    const cards = raw.map((c, i) => cleanCard(c, i, format)).filter((c) => c.front);
+    if (!cards.length) return res.status(400).json({ error: 'Nothing to save yet.' });
+    const set = saveGeneratedSet(req.user, {
+      title: asSlides ? `${title} (slides)`.slice(0, 90) : title,
+      cards,
+      category: 'Grade-level study',
+      subject: topic ? topic.subject : String(req.body.subject || ''),
+      grade: topic ? String(topic.grade) : String(req.body.grade || ''),
+      topic: topic ? topic.title : '',
+      topicId: topic ? topic.id : '',
+      format,
+      sourceType: 'practice'
+    });
+    res.json({ setId: set.id, url: `/app?set=${set.id}` });
+  } catch (e) {
+    console.error('practice save failed:', e.message);
+    res.status(500).json({ error: 'Could not save that. Try again.' });
+  }
+});
+
+app.get('/start', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'start.html')));
+app.get('/practice', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'practice.html')));
 app.get('/learn', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'learn.html')));
 app.get('/teach', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'teach.html')));
 

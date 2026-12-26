@@ -306,6 +306,7 @@
     $('#doneSub').textContent = nextT ? `Up next: ${nextT.title}` : 'You finished every topic here!';
     $('#nextTopicBtn').hidden = !nextT;
     $('#nextTopicBtn').onclick = () => nextT && openTopic(nextT.id);
+    document.querySelectorAll('#moreHelp a').forEach((a) => { a.href = `/practice?kind=${a.dataset.kind}&t=${encodeURIComponent(T.id)}`; });
     Owl.mood('happy');
     Owl.speak(P.streak.count > 1 ? `Great job! That's ${P.streak.count} days in a row. See you tomorrow!` : 'Great job! Come back tomorrow and we will keep going.');
     $('#doneCard').scrollIntoView({ behavior: 'smooth', block: 'center' });

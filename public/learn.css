@@ -228,3 +228,8 @@ body.is-present .lx-help { grid-template-columns: auto; justify-content: start; 
 .tx-share img { width: 96px; height: 96px; border-radius: 8px; border: 1px solid var(--line); }
 .tx-share p { margin: 0 0 8px; font-size: .9rem; color: var(--ink-2); }
 .tx-close { position: absolute; top: 10px; right: 10px; }
+
+/* "Want more help?" after a lesson */
+.lx-more-q { margin: 14px 0 6px; font-weight: 700; }
+.lx-more { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px; }
+.lx-done .lx-more .lx-btn { text-decoration: none; width: auto; }

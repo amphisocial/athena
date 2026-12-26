@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/img/boardsy-logo.png?v=boardsy13" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7fb" />
+  <title>Boardsy | Pick your grade and subject</title>
+  <meta name="description" content="Tell Boardsy who you are, pick a grade and a subject, and get flashcards, practice at easy, medium and hard, word problems, timed tests and an owl that explains each topic." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/learn.css?v=learn2" />
+  <link rel="stylesheet" href="/start.css?v=start1" />
+</head>
+<body data-page="start">
+  <div class="lx-app" id="app">
+
+    <!-- ===== 1. Who are you? ===== -->
+    <section class="lx-view st-step" id="roleView" hidden>
+      <header class="lx-top">
+        <a class="lx-brand" href="/?home=1" aria-label="Boardsy home"><img src="/img/boardsy-logo.svg?v=boardsy13" alt="" /><span>Boardsy</span></a>
+      </header>
+      <div class="st-hello">
+        <div class="lx-owl-sm" data-owl></div>
+        <h1>Hi! Who's here today?</h1>
+      </div>
+      <div class="st-roles">
+        <button type="button" class="st-role" data-role="student"><span class="st-emoji" aria-hidden="true">🎒</span><b>I'm a student</b><small>Learn a topic, practice, take a test</small></button>
+        <button type="button" class="st-role" data-role="parent"><span class="st-emoji" aria-hidden="true">🏡</span><b>I'm a parent</b><small>Flashcards and practice for my child</small></button>
+        <button type="button" class="st-role" data-role="teacher"><span class="st-emoji" aria-hidden="true">🍎</span><b>I'm a teacher</b><small>Make class material, tests and handouts</small></button>
+      </div>
+      <p class="lx-foot"><a href="/?home=1" id="skipLink">Skip, show me the full site</a></p>
+    </section>
+
+    <!-- ===== 2. Which grade(s)? ===== -->
+    <section class="lx-view st-step" id="gradeView" hidden>
+      <header class="lx-top">
+        <button class="lx-icon" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="st-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></span>
+        <span class="lx-icon"></span>
+      </header>
+      <h1 class="st-q" id="gradeQ">What grade are you in?</h1>
+      <p class="st-hint" id="gradeHint" hidden>Pick one or more.</p>
+      <div class="st-grades" id="gradePick"></div>
+      <button class="lx-btn lx-btn-big st-next" id="gradeNext" type="button" hidden disabled>Next</button>
+    </section>
+
+    <!-- ===== 3. Which subject? ===== -->
+    <section class="lx-view st-step" id="subjectView" hidden>
+      <header class="lx-top">
+        <button class="lx-icon" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="st-dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+        <span class="lx-icon"></span>
+      </header>
+      <h1 class="st-q">Pick a subject</h1>
+      <div class="st-subjects">
+        <button type="button" class="st-subject" data-subject="math"><span aria-hidden="true">➗</span><b>Math</b></button>
+        <button type="button" class="st-subject" data-subject="science"><span aria-hidden="true">🔬</span><b>Science</b></button>
+      </div>
+    </section>
+
+    <!-- ===== Home: topics for the grade and subject ===== -->
+    <section class="lx-view" id="homeView" hidden>
+      <header class="lx-top">
+        <a class="lx-brand" href="/?home=1" aria-label="Boardsy home"><img src="/img/boardsy-logo.svg?v=boardsy13" alt="" /><span>Boardsy</span></a>
+        <button class="lx-chip" type="button" id="changeBtn">Change</button>
+      </header>
+
+      <div class="st-who">
+        <span class="lx-chip st-who-role" id="whoRole"></span>
+        <div class="st-tabs" id="gradeTabs" role="tablist" aria-label="Grade"></div>
+      </div>
+      <div class="lx-seg" role="tablist" aria-label="Subject">
+        <button role="tab" data-subject="math" aria-selected="true">Math</button>
+        <button role="tab" data-subject="science" aria-selected="false">Science</button>
+      </div>
+
+      <div class="st-quick" id="quickRow"></div>
+
+      <h2 class="st-h2">Pick a topic</h2>
+      <div id="topicList" class="st-topics"><p class="lx-sub">Loading topics…</p></div>
+      <p class="lx-foot"><a href="/library">My library</a> · <a href="/?home=1">Full site</a></p>
+    </section>
+
+    <!-- ===== Choose several topics (timed test / printable test) ===== -->
+    <section class="lx-view" id="multiView" hidden>
+      <header class="lx-top">
+        <button class="lx-icon" type="button" id="multiBack" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="lx-bar-title" id="multiTitle">Timed test</span>
+        <span class="lx-icon"></span>
+      </header>
+      <h1 class="st-q" id="multiQ">Which topics have you covered?</h1>
+      <div id="multiList" class="st-topics st-check"></div>
+      <div class="st-sticky">
+        <div class="st-opts" id="multiOpts">
+          <label>Questions <select id="multiCount"><option>10</option><option selected>15</option><option>20</option></select></label>
+          <label id="multiTimeWrap">Minutes <select id="multiMinutes"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
+          <label>Level <select id="multiLevel"><option value="mixed" selected>Mixed</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></label>
+        </div>
+        <button class="lx-btn lx-btn-big" id="multiGo" type="button" disabled>Start the test</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===== Topic sheet: a few big options for this role ===== -->
+  <dialog class="lx-dialog st-sheet" id="topicSheet" aria-labelledby="sheetTitle">
+    <div class="st-sheet-head">
+      <div>
+        <p class="lx-kicker" id="sheetStrand"></p>
+        <h2 id="sheetTitle">Topic</h2>
+      </div>
+      <button class="lx-icon" type="button" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="st-level" id="levelRow">
+      <span>Level</span>
+      <div class="lx-seg st-level-seg" role="radiogroup" aria-label="Level">
+        <button type="button" role="radio" data-level="easy" aria-checked="false">Easy</button>
+        <button type="button" role="radio" data-level="medium" aria-checked="true">Medium</button>
+        <button type="button" role="radio" data-level="hard" aria-checked="false">Hard</button>
+      </div>
+    </div>
+    <div class="st-actions" id="sheetActions"></div>
+  </dialog>
+
+  <script src="/learn-avatar.js?v=learn1"></script>
+  <script src="/start.js?v=start1"></script>
+</body>
+</html>

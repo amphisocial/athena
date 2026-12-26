@@ -6,6 +6,17 @@
   <link rel="apple-touch-icon" href="/img/boardsy-logo.png?v=boardsy13" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Boardsy — the board that thinks for you</title>
+  <script>
+    // First visit: start with three simple questions (who, grade, subject) on /start.
+    (function () {
+      try {
+        var q = location.search;
+        if (location.pathname !== '/' || /[?&](login|signup|home|ref|invite|join)=/.test(q)) return;
+        if (navigator.webdriver || /bot|crawl|spider|slurp|preview/i.test(navigator.userAgent)) return;
+        if (!localStorage.getItem('boardsy.start.v1')) location.replace('/start' + q);
+      } catch (e) { /* storage blocked: show the page as it is */ }
+    })();
+  </script>
   <meta name="description" content="Boardsy is the AI whiteboard for middle & high school Math and Science. Write on the board and live info appears; drop a stone in real gravity, bend a parabola, rotate a molecule — 3D simulations your students can play with. Lessons, flashcards and quizzes are built in." />
   <meta property="og:title" content="Boardsy — the board that thinks for you" />
   <meta property="og:description" content="The AI whiteboard for Math & Science. Live simulations your students can play with. One click into the board — no login needed." />
@@ -24,6 +35,7 @@
         <span>Board<span class="tm">sy</span></span>
       </a>
       <nav class="nav-links">
+        <a href="/start">Pick your grade</a>
         <a href="/learn">Learn with Athena</a>
         <a href="/learning">Learning</a>
         <a href="/lessons">Public Lessons</a>
