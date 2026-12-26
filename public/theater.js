@@ -554,6 +554,15 @@
     const spot = new THREE.SpotLight(0xfff1d6, 1.15, 60, 0.62, 0.55, 1);
     spot.position.set(0, 16, 8); spot.target.position.set(0, 3.5, -5);
     scene.add(spot, spot.target);
+    // A cool light from behind the stage outlines the people against the dark room.
+    const rim = new THREE.DirectionalLight(0xbfd7ff, 0.45); rim.position.set(4, 9, -14); scene.add(rim);
+    // Soft shadows under the people and the model, on computers only (phones stay fast).
+    const shadows = !touch && !!renderer.shadowMap;
+    if (shadows) {
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024);
+      spot.shadow.camera.near = 6; spot.shadow.camera.far = 40; spot.shadow.bias = -0.0006;
+    }
 
     // ---- the theater ----
     const theater = new THREE.Group(); scene.add(theater);
@@ -631,6 +640,9 @@
     DESKS.sort((a, b) => a.r - b.r || Math.abs(a.x) - Math.abs(b.x));
     box(13, 0.3, 5.6, 0xa16207, 0, 0.15, -5.7, classroom);                 // the teacher's platform
 
+    // The floors, stage and platform catch the shadows.
+    if (shadows) [theater, classroom].forEach((g) => g.children.forEach((m) => { if (m.isMesh && !m.isInstancedMesh) m.receiveShadow = true; }));
+
     // ---- the stage: board, Athena, the topic model. Shared by both rooms. ----
     const anchor = new THREE.Group(); scene.add(anchor);
     boardTex = new THREE.CanvasTexture(board);
@@ -662,7 +674,7 @@
     setAvatar(curAv().avatar);
 
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 1.3, 28), mat(0xe2e8f0));
-    pedestal.position.set(6.0, 1.85, -3.2); anchor.add(pedestal);
+    pedestal.position.set(6.0, 1.85, -3.2); pedestal.receiveShadow = shadows; anchor.add(pedestal);
     const propHolder = new THREE.Group(); propHolder.position.set(6.0, 3.5, -3.2); anchor.add(propHolder);
     let prop = null;
 
@@ -697,7 +709,12 @@
     const kids = new THREE.Group(); scene.add(kids);
     function makeKid(i) {
       if (AV && AV.buildKid) {
-        try { const kd = AV.buildKid(THREE, i); kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); return k; } catch (e) { console.error('[theater] kid', e); }
+        try {
+          // Lifelike children for the nearest few; the rest stay light drawn ones.
+          const lifelike = AV.buildKidLive && kids.children.length < (touch ? 6 : 12);
+          const kd = lifelike ? AV.buildKidLive(THREE, i) : AV.buildKid(THREE, i);
+          kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); k.userData.inner = kd; return k;
+        } catch (e) { console.error('[theater] kid', e); }
       }
       const k = new THREE.Group();
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.8, 12), mat(KID_COLORS[i % KID_COLORS.length]));
@@ -902,7 +919,10 @@
         if (prop.sway) prop.group.rotation.y = -0.3 + Math.sin(t * 0.3) * 0.28;
         if (prop.update) prop.update(t, dt);
       }
-      kids.children.forEach((kd) => { kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03; });
+      kids.children.forEach((kd) => {
+        const tick = kd.userData.inner && kd.userData.inner.userData.tick;
+        if (tick) tick(t + kd.userData.phase, dt); else kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03;
+      });
       for (let i = floaters.length - 1; i >= 0; i -= 1) {
         const f = floaters[i]; const age = (performance.now() - f.t0) / 1000;
         f.sp.position.y += dt * 1.2; f.sp.material.opacity = Math.max(0, 1 - age / 2.6);

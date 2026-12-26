@@ -1,0 +1,346 @@
+/*
+ * Lifelike people for the 3D theater and the 3D world.
+ *
+ * Each person is a rigged, textured model (Microsoft Rocketbox avatars, MIT License;
+ * see /people3d/CREDITS.md), about 200 to 320 KB. Bones move the body: they stand
+ * relaxed, breathe, blink, look around, talk with their jaw and lips, lift their
+ * brows, point at the board with a stick, gesture with the other hand, sit, and walk.
+ * The hero and villain characters stay our own: costume pieces (capes, a crown, a
+ * tiara, goggles, a spy's earpiece) are added on their bones.
+ *
+ * Needs THREE.GLTFLoader, THREE.SkeletonUtils and MeshoptDecoder (three r128
+ * examples). Without them, or if a file can't load, the simple drawn people stay.
+ *
+ * window.BoardsyPeople:
+ *   ready()                         true when the loaders are on the page
+ *   has(id)                         a lifelike model exists for this character
+ *   person(THREE, id) -> Promise<{ group, update(t, dt, talking, mouth), stick, height }>
+ *   kid(THREE, i, how) -> Promise<{ group, update(t, dt) }>   how: 'sit' | 'walk' | 'stand'
+ *   KIDS                            how many different children there are
+ */
+(function () {
+  'use strict';
+  const BASE = (typeof window !== 'undefined' && window.BOARDSY_PEOPLE_BASE) || '/people3d/';
+  const VERSION = 'p1';
+
+  // Who is played by which model, and what they wear on top.
+  const CAST = {
+    'teacher-f': { file: 'teacher-f' },
+    'teacher-m': { file: 'teacher-m' },
+    'hero-f': { file: 'hero-f', extras: ['earpiece', 'gadget'] },
+    'hero-m': { file: 'hero-m', extras: ['goggles'] },
+    giant: { file: 'giant', broad: 1.2 },   // the stage makes the giant taller, as it does the drawn one
+    'villain-f': { file: 'villain-f', extras: ['cape:6d28d9', 'tiara'] },
+    'villain-m': { file: 'villain-m', extras: ['cape:7f1d1d', 'crown', 'pauldrons'] },
+  };
+  const KIDS = ['kid-1', 'kid-2', 'kid-3', 'kid-4'];
+
+  const hasLoaders = () => typeof window !== 'undefined' && window.THREE && window.THREE.GLTFLoader && window.THREE.SkeletonUtils && window.MeshoptDecoder;
+  const cache = {};
+  function fetchModel(THREE, file) {
+    if (!cache[file]) {
+      if (!hasLoaders()) return Promise.reject(new Error('no model loader'));
+      const l = new THREE.GLTFLoader(); l.setMeshoptDecoder(window.MeshoptDecoder);
+      cache[file] = new Promise((res, rej) => l.load(`${BASE}${file}.glb?v=${VERSION}`, (g) => res(g.scene), undefined, rej));
+      cache[file].catch(() => { delete cache[file]; });
+    }
+    return cache[file];
+  }
+
+  // ---- the rig ------------------------------------------------------------------------
+  // Bones are turned about axes as they were in the resting T-pose (x = the person's
+  // left, y = up, z = forward), on top of the rest pose, every frame. That keeps each
+  // move easy to read ("lift the arm forward") whatever the bone's own axes are.
+  function rig(THREE, model) {
+    model.updateMatrixWorld(true);
+    const B = {};
+    const wq = new THREE.Quaternion();
+    model.traverse((o) => {
+      if (!o.isBone) return;
+      o.getWorldQuaternion(wq);
+      B[o.name.replace(/[_\s]/g, '')] = { o, q0: o.quaternion.clone(), w0inv: wq.clone().invert(), d: new THREE.Quaternion() };
+    });
+    const tmp = new THREE.Quaternion(); const ax = new THREE.Vector3();
+    // How far each model's resting arms are from hanging down (some rest in a T,
+    // some lower): the arms drop by that much, less a little gap from the hips.
+    let armDown = 1.28;
+    if (B.LUpperArm && B.LForearm) {
+      const a = B.LUpperArm.o.getWorldPosition(new THREE.Vector3()); const b = B.LForearm.o.getWorldPosition(new THREE.Vector3());
+      const d = b.sub(a).normalize(); armDown = Math.acos(Math.max(-1, Math.min(1, -d.y))) - 0.17;
+    }
+    return {
+      B, armDown,
+      has: (n) => Boolean(B[n]),
+      reset() { for (const k in B) { B[k].o.quaternion.copy(B[k].q0); B[k].d.identity(); } },
+      // Later turns of a bone apply after earlier ones: drop the arm, then lift it forward.
+      turn(n, x, y, z, ang) {
+        const b = B[n]; if (!b || !ang) return;
+        ax.set(x, y, z).applyQuaternion(b.w0inv).normalize();
+        b.d.premultiply(tmp.setFromAxisAngle(ax, ang));
+        b.o.quaternion.copy(b.q0).multiply(b.d);
+      },
+    };
+  }
+
+  // The person's height, from the bones (a skinned mesh's box is its rest box).
+  function measure(THREE, model, R) {
+    const v = new THREE.Vector3();
+    const head = R.B.Head ? R.B.Head.o.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, 1.6, 0);
+    const toe = R.B.LToe0 ? R.B.LToe0.o.getWorldPosition(v) : new THREE.Vector3();
+    return { top: head.y + (head.y - toe.y) * 0.08, floor: Math.min(toe.y, 0) };
+  }
+
+  // Arms hang at the sides, elbows a little bent: the pose everyone starts from.
+  function relaxed(R, s) {
+    R.turn('LUpperArm', 0, 0, 1, -R.armDown); R.turn('RUpperArm', 0, 0, 1, R.armDown);
+    R.turn('LUpperArm', 1, 0, 0, -0.06); R.turn('RUpperArm', 1, 0, 0, -0.06);
+    R.turn('LForearm', 0, 1, 0, -0.05 * s); R.turn('RForearm', 0, 1, 0, 0.05 * s);
+    // Fingers rest a little curled.
+    ['L', 'R'].forEach((side) => ['1', '2', '3', '4'].forEach((f) => R.turn(`${side}Finger${f}1`, 1, 0, 0, 0.25)));
+  }
+
+  // The face: blinking, the jaw and lips with the voice, brows that lift now and then.
+  function face(R, t, talking, mouth, seed) {
+    const cyc = (t + seed * 1.7) % 4.2; const blink = cyc < 0.14 ? Math.sin((cyc / 0.14) * Math.PI) : 0;
+    R.turn('LEyeBlinkTop', 1, 0, 0, blink * 0.5); R.turn('REyeBlinkTop', 1, 0, 0, blink * 0.5);
+    R.turn('LEyeBlinkBottom', 1, 0, 0, -blink * 0.12); R.turn('REyeBlinkBottom', 1, 0, 0, -blink * 0.12);
+    const open = talking ? Math.min(1, mouth) : 0;
+    R.turn('MJaw', 1, 0, 0, open * 0.2);
+    R.turn('MBottomLip', 1, 0, 0, open * 0.12);
+    R.turn('MUpperLip', 1, 0, 0, -open * 0.06);
+    const smile = 0.06 + (talking ? Math.max(0, Math.sin(t * 0.9 + seed)) * 0.05 : 0.03);
+    R.turn('LMouthCorner', 0, 1, 0, smile); R.turn('RMouthCorner', 0, 1, 0, -smile);
+    const brow = talking ? Math.max(0, Math.sin(t * 1.3 + seed)) * 0.1 : 0;
+    ['LInnerEyebrow', 'RInnerEyebrow', 'MMiddleEyebrow', 'LOuterEyebrow', 'ROuterEyebrow'].forEach((b) => R.turn(b, 1, 0, 0, -brow));
+    const look = Math.sin(t * 0.37 + seed) * 0.12;
+    R.turn('LEye', 0, 1, 0, look); R.turn('REye', 0, 1, 0, look);
+  }
+
+  // ---- costume pieces for our own characters ---------------------------------------------
+  function costume(THREE, R, extras, H) {
+    const std = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.5, metalness: 0 }, o || {}));
+    const at = (bone, obj) => { const b = R.B[bone]; if (b) b.o.add(obj); return obj; };
+    const head = R.B.Head && R.B.Head.o; const parts = [];
+    // Bone-space sizes: measure the head bone's scale so pieces fit any model.
+    const k = H / 1.75;
+    (extras || []).forEach((x) => {
+      const [kind, col] = x.split(':'); const color = col ? parseInt(col, 16) : 0;
+      if (kind === 'crown' && head) {
+        const g = new THREE.Group(); const gold = std(0xeab308, { metalness: 0.85, roughness: 0.25 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.1, 0.05, 24, 1, true), gold); band.material.side = THREE.DoubleSide; g.add(band);
+        for (let i = 0; i < 8; i += 1) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.07, 6), gold); const a = (i / 8) * Math.PI * 2; sp.position.set(Math.cos(a) * 0.1, 0.055, Math.sin(a) * 0.1); g.add(sp); }
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.018), std(0xdc2626, { roughness: 0.1, metalness: 0.2, emissive: 0x3a0000 })); gem.position.set(0, 0.01, 0.104); g.add(gem);
+        parts.push({ obj: g, bone: 'Head', up: 0.15 * k, fwd: 0.0 });
+      }
+      if (kind === 'tiara' && head) {
+        const g = new THREE.Group(); const silver = std(0xd4d4f0, { metalness: 0.9, roughness: 0.2 });
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.006, 6, 24, Math.PI), silver); band.rotation.x = Math.PI / 2; band.rotation.z = Math.PI; g.add(band);
+        const peak = new THREE.Mesh(new THREE.OctahedronGeometry(0.022), std(0xa78bfa, { roughness: 0.1, emissive: 0x2e1065 })); peak.position.set(0, 0.03, 0.095); g.add(peak);
+        parts.push({ obj: g, bone: 'Head', up: 0.13 * k, fwd: -0.005 });
+      }
+      if (kind === 'goggles' && head) {
+        const g = new THREE.Group(); const strap = std(0x1f2937);
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.009, 6, 28), strap); band.rotation.x = Math.PI / 2; band.scale.set(0.86, 1.08, 1); band.position.z = 0.006; g.add(band);
+        [-1, 1].forEach((s) => { const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 18), std(0xf97316, { metalness: 0.3, roughness: 0.2 })); lens.rotation.x = Math.PI / 2; lens.position.set(s * 0.034, 0, 0.112); g.add(lens);
+          const glass = new THREE.Mesh(new THREE.CircleGeometry(0.017, 18), std(0x7dd3fc, { roughness: 0.05, metalness: 0.5 })); glass.position.set(s * 0.034, 0, 0.123); g.add(glass); });
+        parts.push({ obj: g, bone: 'Head', up: 0.16 * k, fwd: -0.01, tilt: 0.05 });
+      }
+      if (kind === 'earpiece' && head) {
+        const g = new THREE.Group(); const m = std(0x0f172a, { roughness: 0.3 });
+        const bud = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), m); bud.position.set(0.078, 0, 0); g.add(bud);
+        const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.08, 6), m); mic.rotation.x = Math.PI / 2.4; mic.position.set(0.08, -0.03, 0.035); g.add(mic);
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 6), new THREE.MeshBasicMaterial({ color: 0x22d3ee })); light.position.set(0.092, 0, 0); g.add(light);
+        parts.push({ obj: g, bone: 'Head', up: 0.07 * k, fwd: 0.0 });
+      }
+      if (kind === 'gadget') {
+        const g = new THREE.Group();
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.03, 0.065), std(0x0f172a)); g.add(box);
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0x22d3ee })); scr.position.y = 0.0155; scr.rotation.x = -Math.PI / 2; g.add(scr);
+        parts.push({ obj: g, bone: 'LForearm', along: 0.7, fwd: 0.03 });
+      }
+      if (kind === 'pauldrons') {
+        ['L', 'R'].forEach((s) => {
+          const p = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), std(0x475569, { metalness: 0.8, roughness: 0.3 }));
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 6, 20), std(0xeab308, { metalness: 0.85, roughness: 0.25 })); rim.rotation.x = Math.PI / 2; p.add(rim);
+          parts.push({ obj: p, bone: `${s}Clavicle`, along: 0.92, up: 0.04 * k });
+        });
+      }
+      if (kind === 'cape') {
+        // A cloth hanging from the shoulders down the back, gently swinging.
+        const w = 0.4 * k; const h = 1.1 * k;
+        const geo = new THREE.PlaneGeometry(w, h, 6, 10); geo.translate(0, -h / 2, 0);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i += 1) { const y = pos.getY(i); const x = pos.getX(i); pos.setZ(i, -Math.abs(y) * 0.1 - (x * x) * 1.6 + Math.cos(x * 40) * 0.012 * (-y / h)); pos.setX(i, x * (1 + (-y / h) * 0.35)); }
+        geo.computeVertexNormals();
+        const cape = new THREE.Mesh(geo, std(color, { roughness: 0.85, side: THREE.DoubleSide }));
+        parts.push({ obj: cape, bone: 'Spine2', back: true, cape: true });
+      }
+    });
+    return parts;
+  }
+
+  // Put costume pieces where their bones are in the rest pose, then hang them on the bones.
+  function wear(THREE, model, R, parts) {
+    model.updateMatrixWorld(true);
+    const pw = new THREE.Vector3(); const qw = new THREE.Quaternion(); const sw = new THREE.Vector3();
+    let cape = null;
+    parts.forEach((p) => {
+      const b = R.B[p.bone]; if (!b) return;
+      const bone = b.o;
+      // Where the piece goes, in the model's space.
+      bone.matrixWorld.decompose(pw, qw, sw);
+      const at = pw.clone();
+      if (p.along) {
+        const kids = bone.children.filter((c) => c.isBone);
+        if (kids.length) { const end = kids[0].getWorldPosition(new THREE.Vector3()); at.lerp(end, p.along); }
+      }
+      if (p.up) at.y += p.up;
+      if (p.fwd) at.z += p.fwd;
+      if (p.back) { at.z -= 0.12 * (p.k || 1); at.y += 0.1 * (p.k || 1); }
+      // Into the bone's space, keeping the piece upright and facing forward.
+      const inv = new THREE.Matrix4().copy(bone.matrixWorld).invert();
+      const local = at.applyMatrix4(inv);
+      // A holder takes the bone's turn away, so the piece itself can still be animated.
+      const holder = new THREE.Group();
+      holder.position.copy(local);
+      holder.quaternion.copy(qw).invert();
+      holder.scale.set(1 / sw.x, 1 / sw.y, 1 / sw.z);
+      if (p.tilt) p.obj.rotation.x = p.tilt;
+      p.obj.traverse((o) => { o.castShadow = true; });
+      holder.add(p.obj); bone.add(holder);
+      if (p.cape) cape = p.obj;
+    });
+    return { cape };
+  }
+
+  function prepare(THREE, src) {
+    const model = THREE.SkeletonUtils.clone(src);
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.frustumCulled = false; o.castShadow = true;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach((m) => {
+        // The 3D rooms draw colours as they are (no sRGB step), so the skin and
+        // clothes textures are used as they are too, or they would come out too dark.
+        if (API.linear) ['map', 'emissiveMap'].forEach((k) => { if (m[k]) { m[k].encoding = THREE.LinearEncoding; m[k].needsUpdate = true; } });
+        if (m.map) m.map.anisotropy = 4;
+        m.roughness = Math.max(m.roughness, 0.55); m.metalness = 0;
+      });
+    });
+    return model;
+  }
+
+  // ---- a teacher or character ---------------------------------------------------------
+  // Built to the same scale as the drawn people: about 1.85 tall, feet at 0, facing +z.
+  function person(THREE, id) {
+    const c = CAST[id]; if (!c) return Promise.reject(new Error('no lifelike model'));
+    return fetchModel(THREE, c.file).then((src) => {
+      const model = prepare(THREE, src);
+      const R = rig(THREE, model);
+      const m = measure(THREE, model, R);
+      const H = m.top - m.floor;
+      const wearing = wear(THREE, model, R, costume(THREE, R, c.extras, H));
+      const fit = 1.85 / H;
+      const body = new THREE.Group(); body.add(model);
+      model.position.y = -m.floor;
+      body.scale.set(fit * (c.broad || 1), fit, fit * Math.sqrt(c.broad || 1));
+      const root = new THREE.Group(); root.add(body);
+
+      // A pointer stick in the right hand.
+      const stick = new THREE.Group(); const pivot = new THREE.Group(); stick.add(pivot);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x7c4a1e, roughness: 0.5 }));
+      rod.position.y = -0.45; pivot.add(rod);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })); tip.position.y = -0.9; pivot.add(tip);
+      wear(THREE, model, R, [{ obj: stick, bone: 'RHand', along: 0.55 }]);
+      // The holder sits upright in the T-pose; the arm then drops by R.armDown, so the
+      // stick turns back by that much (R.armDown) to hang down, and lines up with the arm to point.
+      const holdStick = (p) => { pivot.rotation.set(0.15 * (1 - p), 0, -R.armDown + 0.05 - p * (Math.PI / 2 - R.armDown + 0.05)); };
+
+      let point = 0; const seed = (id.length * 1.37) % 3;
+      function update(t, dt, talking, mouth) {
+        R.reset();
+        relaxed(R, 1);
+        // Breathing and a small sway.
+        const br = Math.sin(t * 1.5);
+        R.turn('Spine1', 1, 0, 0, br * 0.015);
+        R.turn('Spine', 0, 0, 1, Math.sin(t * 0.45 + seed) * 0.015);
+        // Turning toward the board (+x) to point at it with the stick while explaining.
+        const toBoard = talking && Math.sin(t * 0.55) > -0.2;
+        point += ((toBoard ? 1 : 0) - point) * Math.min(1, dt * 3);
+        body.rotation.y = 0.15 + point * 0.55;
+        R.turn('RUpperArm', 1, 0, 0, -point * (1.45 + Math.sin(t * 2.3) * 0.06));
+        R.turn('RUpperArm', 0, 1, 0, point * 0.35);
+        holdStick(point);
+        // The other hand talks: it lifts and opens toward the class.
+        const g = talking && !toBoard ? Math.abs(Math.sin(t * 2)) : 0;
+        R.turn('LUpperArm', 1, 0, 0, -g * 0.35);
+        R.turn('LForearm', 0, 1, 0, -g * 1.1);
+        R.turn('LHand', 1, 0, 0, g * 0.5);
+        // Head: nods while talking, turns with the body to the board and back.
+        R.turn('Neck', 0, 1, 0, point * 0.25 + (toBoard ? 0 : Math.sin(t * 0.4) * 0.12));
+        R.turn('Head', 1, 0, 0, talking ? Math.sin(t * 3.1) * 0.05 : Math.sin(t * 0.8) * 0.02);
+        R.turn('Head', 0, 0, 1, talking ? Math.sin(t * 1.7) * 0.03 : 0);
+        face(R, t, talking, mouth, seed);
+        if (wearing.cape) wearing.cape.rotation.x = 0.08 + Math.sin(t * 2.2) * 0.04 + point * 0.06;
+      }
+      update(0, 0.016, false, 0);
+      return { group: root, update, kind: 'person', lifelike: true };
+    });
+  }
+
+  // ---- classmates -----------------------------------------------------------------------
+  // how: 'sit' (on a chair, about 0.45 up), 'walk' (legs swing, call update), or 'stand'.
+  // Children are built about 1.45 tall, the size of the drawn classmates.
+  //   opts.height: standing height (default 1.45). Seated kids have their hips at
+  //   opts.hip (default 0.12) so they sit where the drawn seated classmates sit.
+  function kid(THREE, i, how, opts) {
+    const o = opts || {};
+    const file = KIDS[((i % KIDS.length) + KIDS.length) % KIDS.length];
+    return fetchModel(THREE, file).then((src) => {
+      const model = prepare(THREE, src);
+      const R = rig(THREE, model);
+      const m = measure(THREE, model, R);
+      const fit = (o.height || 1.45) / (m.top - m.floor);
+      const g = new THREE.Group(); const body = new THREE.Group(); body.add(model); g.add(body);
+      model.position.y = -m.floor; body.scale.setScalar(fit);
+      if (how === 'sit' && R.B.Pelvis) {
+        const hipY = (R.B.Pelvis.o.getWorldPosition(new THREE.Vector3()).y - m.floor) * fit;
+        body.position.y = (o.hip == null ? 0.12 : o.hip) - hipY;
+      }
+      const baseY = body.position.y;
+      const seed = (i * 0.77) % 5;
+      function update(t, dt, speed) {
+        R.reset();
+        relaxed(R, 0.6);
+        if (how === 'sit') {
+          R.turn('LThigh', 1, 0, 0, -1.45); R.turn('RThigh', 1, 0, 0, -1.45);
+          R.turn('LCalf', 1, 0, 0, 1.45); R.turn('RCalf', 1, 0, 0, 1.45);
+          R.turn('LFoot', 1, 0, 0, 0.05); R.turn('RFoot', 1, 0, 0, 0.05);
+          // Hands on the desk, leaning in a little, looking up at the board now and then.
+          R.turn('LUpperArm', 1, 0, 0, -0.75); R.turn('RUpperArm', 1, 0, 0, -0.75);
+          R.turn('LForearm', 0, 1, 0, -0.9); R.turn('RForearm', 0, 1, 0, 0.9);
+          R.turn('Spine1', 1, 0, 0, 0.08 + Math.sin(t * 1.4 + seed) * 0.01);
+          R.turn('Head', 1, 0, 0, -0.1 + Math.sin(t * 0.3 + seed) * 0.08);
+          R.turn('Neck', 0, 1, 0, Math.sin(t * 0.21 + seed * 2) * 0.25);
+        } else if (how === 'walk') {
+          const s = speed == null ? 1 : speed; const ph = t * 6.5 + seed;
+          const sw = Math.sin(ph) * 0.45 * s;
+          R.turn('LThigh', 1, 0, 0, -sw); R.turn('RThigh', 1, 0, 0, sw);
+          R.turn('LCalf', 1, 0, 0, Math.max(0, Math.sin(ph + 1.4)) * 0.7 * s); R.turn('RCalf', 1, 0, 0, Math.max(0, Math.sin(ph + 1.4 + Math.PI)) * 0.7 * s);
+          R.turn('LUpperArm', 1, 0, 0, sw * 0.6); R.turn('RUpperArm', 1, 0, 0, -sw * 0.6);
+          body.position.y = baseY + Math.abs(Math.cos(ph)) * 0.02 * s;
+        } else {
+          R.turn('Spine1', 1, 0, 0, Math.sin(t * 1.5 + seed) * 0.012);
+          R.turn('Neck', 0, 1, 0, Math.sin(t * 0.3 + seed) * 0.2);
+        }
+        face(R, t, false, 0, seed);
+      }
+      update(0, 0.016, 0);
+      return { group: g, update, lifelike: true };
+    });
+  }
+
+  const API = { linear: true, ready: () => Boolean(hasLoaders()), has: (id) => Boolean(CAST[id]), person, kid, KIDS: KIDS.length, CAST, _cache: cache, _rig: rig };
+  if (typeof window !== 'undefined') window.BoardsyPeople = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+})();

@@ -157,6 +157,7 @@
   // so the halls feel alive. They are part of the scenery.
   function makeHelper(color, i) {
     const AV = window.TheaterAvatars;
+    if (AV && AV.buildWalkerLive) { try { return AV.buildWalkerLive(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
     if (AV && AV.buildWalker) { try { return AV.buildWalker(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
     const h = new THREE.Group();
     const m = (c) => new THREE.MeshLambertMaterial({ color: c });
@@ -591,9 +592,12 @@
         m.rotation.y = Math.atan2(dx, dz);
         const v = Math.min(dist, 1.6 * dt);
         m.position.x += (dx / dist) * v; m.position.z += (dz / dist) * v;
-        const sw = Math.sin(t * 9) * 0.4;
-        const ll = m.getObjectByName('legL'); const lr = m.getObjectByName('legR');
-        if (ll) ll.rotation.x = sw; if (lr) lr.rotation.x = -sw;
+        if (m.userData.walk) m.userData.walk(t, dt, 1);
+        else {
+          const sw = Math.sin(t * 9) * 0.4;
+          const ll = m.getObjectByName('legL'); const lr = m.getObjectByName('legR');
+          if (ll) ll.rotation.x = sw; if (lr) lr.rotation.x = -sw;
+        }
       } else {
         // Through the door, then back at the start of the hall a moment later.
         m.position.set((Math.random() - 0.5) * 2, 0, 1 + Math.random() * 2);
