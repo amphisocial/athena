@@ -182,10 +182,15 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('requests are cleaned: unknown kind and level fall back, repeats dropped, count capped',
     r0.kind === 'questions' && r0.level === 'medium' && r0.topicIds.join() === 'a,b' && r0.count === 20);
   ok('a test defaults to mixed levels', practice.cleanRequest({ kind: 'test', topicIds: ['a'] }).level === 'mixed');
-  const qItem = (level, answer) => ({ q: `Q ${level}`, choices: ['1', '2', '3', '4'], answer, why: 'because', level, topic: 'Percents' });
+  const qItem = (level, answer) => ({ q: `Q ${level} key ${answer}`, choices: ['1', '2', '3', '4'], answer, why: 'because', level, topic: 'Percents' });
   let asked = 0;
+  let checkWrong = -1;   // the checker disagrees with this question number
   const fakeAI = async (prompt) => {
     asked += 1;
+    if (/answer key/.test(prompt)) {
+      const keys = [...prompt.matchAll(/key (\d)/g)].map((m) => 'ABCD'[Number(m[1])] || 'X');
+      return JSON.stringify({ answers: keys.map((k, n) => (n === checkWrong ? 'X' : k)) });
+    }
     if (/flashcards/.test(prompt)) return JSON.stringify({ title: 'Cards', items: [{ front: 'a', back: 'b' }, { front: 'c', back: 'd' }, { front: 'e', back: 'f' }, { front: '', back: 'x' }] });
     return 'Here you go: ' + JSON.stringify({ title: 'Mix', items: [qItem('hard', 1), qItem('easy', 0), { q: 'bad', choices: ['1', '1'], answer: 0 }, qItem('medium', 9), qItem('medium', 2), qItem('easy', 3)] });
   };
@@ -197,6 +202,14 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   const before = asked;
   const again = await practice.make([topicA, topicB], reqMix, { callAI: fakeAI });
   ok('the same request is served from the cache without asking the AI again', again.cached && asked === before);
+  checkWrong = 0;
+  const checked = await practice.make([topicA], practice.cleanRequest({ kind: 'questions', topicIds: [topicA.id], fresh: true }), { callAI: fakeAI });
+  checkWrong = -1;
+  ok('a second pass re-solves every question and drops any it disagrees with', checked.items.length === 3 && /Q medium key 2/.test(checked.items[0].q + checked.items.map((x) => x.q).join()));
+  ok('the right choice can be named by its text', practice.answerIndex('$1.25 per bottle', ['$1.50 per bottle', '$1.25 per bottle']) === 1 && practice.answerIndex('B', ['x', 'y']) === 1 && practice.answerIndex('9 cups', ['1', '2']) === -1);
+  let noCheck = '';
+  try { await practice.make([topicB], practice.cleanRequest({ kind: 'questions', topicIds: [topicB.id], fresh: true }), { callAI: async (p) => (/answer key/.test(p) ? 'no idea' : fakeAI(p)) }); } catch (e) { noCheck = String(e.status); }
+  ok('questions are not shown when the answer check cannot run', noCheck === '502');
   const cards = await practice.make([topicA], practice.cleanRequest({ kind: 'flashcards', topicIds: [topicA.id] }), { callAI: fakeAI });
   ok('flashcards keep only cards with both sides', cards.items.length === 3 && cards.level === null);
   let failMsg = '';
