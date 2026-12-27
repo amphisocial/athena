@@ -160,9 +160,12 @@
 
   // Small helpers in Boardsy colors who walk ahead and pop through doors,
   // so the halls feel alive. They are part of the scenery.
-  function makeHelper(color, i) {
+  // The hallway crowd: girls in skirts, boys in everyday clothes.
+  const HALL_CAST = ['kid-3', 'kid-2', 'kid-5', 'kid-4'];
+  let castTurn = 0;
+  function makeHelper(color, i, look) {
     const AV = window.TheaterAvatars;
-    if (AV && AV.buildWalkerLive) { try { return AV.buildWalkerLive(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
+    if (AV && AV.buildWalkerLive) { try { return AV.buildWalkerLive(THREE, i * 7 + 3, color, look); } catch (e) { console.error('[world] helper', e); } }
     if (AV && AV.buildWalker) { try { return AV.buildWalker(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
     const h = new THREE.Group();
     const m = (c) => new THREE.MeshLambertMaterial({ color: c });
@@ -179,6 +182,21 @@
     });
     h.add(body, head, bag);
     return h;
+  }
+
+  // You, in the look you picked, walking just ahead of the camera. Until you
+  // pick one, the halls are seen through your own eyes.
+  function makeSelf() {
+    const BP = window.BoardsyPeople; const AV = window.TheaterAvatars;
+    const look = BP && BP.mine ? BP.mine() : '';
+    if (!look || !AV || !AV.buildWalkerLive) return null;
+    try { const f = AV.buildWalkerLive(THREE, 11, 0x2563eb, look); f.userData.isSelf = true; return f; } catch (e) { console.error('[world] self', e); return null; }
+  }
+  function swapSelf() {
+    if (!world) return;
+    if (world.self) { world.scene.remove(world.self); world.self = null; }
+    world.self = makeSelf();
+    if (world.self) world.scene.add(world.self);
   }
 
   // ---- hallways -------------------------------------------------------------------
@@ -319,13 +337,16 @@
 
     const owl = makeOwl();
     s.add(owl);
-    const helpers = [0xf97316, 0x8b5cf6].map((c, i) => {
-      const h = makeHelper(c, i);
+    castTurn += 1;
+    const helpers = [0xf97316, 0x8b5cf6, 0x0ea5e9].map((c, i) => {
+      const h = makeHelper(c, i, HALL_CAST[(castTurn + i) % HALL_CAST.length]);
       h.position.set(i ? 1 : -1, 0, 3 + i * 2);
       s.add(h);
       return { mesh: h, target: null, wait: 1 + i * 1.5, alpha: 1 };
     });
-    return { scene: s, plan: p, doors, length, clickable, owl, helpers };
+    const self = makeSelf();
+    if (self) s.add(self);
+    return { scene: s, plan: p, doors, length, clickable, owl, helpers, self };
   }
 
   // ---- the player --------------------------------------------------------------------
@@ -456,7 +477,7 @@
     $$('#topicSheet .wd-level button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
     paintTopic();
   }));
-  ['#topicSheet', '#doorSheet'].forEach((id) => {
+  ['#topicSheet', '#doorSheet', '#lookSheet'].forEach((id) => {
     const d = $(id);
     $$(`${id} [data-close]`).forEach((b) => b.addEventListener('click', () => d.close()));
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
@@ -466,6 +487,11 @@
     });
   });
   $('#doorsBtn').addEventListener('click', () => { const d = $('#doorSheet'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); });
+  $('#lookBtn').addEventListener('click', () => {
+    const BP = window.BoardsyPeople;
+    if (BP && BP.picker) BP.picker($('#lookList'), swapSelf);
+    const d = $('#lookSheet'); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  });
 
   // ---- moving ------------------------------------------------------------------------
   const KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
@@ -523,7 +549,9 @@
   const angleTo = (dx, dz) => Math.atan2(dx, dz);
   const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
+  let moving = false;
   function step(dt) {
+    moving = false;
     if (busy) return;
     let fwd = 0;
     if (auto) {
@@ -547,6 +575,7 @@
       if (keys.right) me.yaw -= TURN * dt;
       fwd = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
     }
+    moving = Boolean(fwd);
     if (fwd) {
       me.x += Math.sin(me.yaw) * fwd * SPEED * dt;
       me.z += Math.cos(me.yaw) * fwd * SPEED * dt;
@@ -619,8 +648,20 @@
     if (world) {
       step(dt);
       moveAvatars(dt, now / 1000);
-      camera.position.set(me.x, EYE, me.z);
-      camera.lookAt(me.x + Math.sin(me.yaw), EYE - 0.05, me.z + Math.cos(me.yaw));
+      const f = world.self;
+      if (f) {
+        // Seen from just behind and above, kept inside the hall.
+        f.position.set(me.x, 0, me.z); f.rotation.y = me.yaw;
+        if (f.userData.walk) f.userData.walk(now / 1000, dt, moving ? 1 : 0);
+        const back = 2.3; const edge = W / 2 - 0.15;
+        const cx = Math.max(-edge, Math.min(edge, me.x - Math.sin(me.yaw) * back));
+        const cz = Math.max(0.12, Math.min(world.length - 0.12, me.z - Math.cos(me.yaw) * back));
+        camera.position.set(cx, 2.05, cz);
+        camera.lookAt(me.x + Math.sin(me.yaw) * 2.5, 1.2, me.z + Math.cos(me.yaw) * 2.5);
+      } else {
+        camera.position.set(me.x, EYE, me.z);
+        camera.lookAt(me.x + Math.sin(me.yaw), EYE - 0.05, me.z + Math.cos(me.yaw));
+      }
       renderer.render(scene, camera);
     }
     requestAnimationFrame(frame);

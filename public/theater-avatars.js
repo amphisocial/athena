@@ -713,23 +713,24 @@
 
   // A seated classmate that becomes a lifelike child once the model has loaded.
   // Returns a group; group.userData.tick(t, dt) moves it.
-  function buildKidLive(THREE, i) {
+  // look: a look's id ('kid-3') to dress this one as, or nothing for the i-th.
+  function buildKidLive(THREE, i, look) {
     const g = new THREE.Group(); const drawn = buildKid(THREE, i); g.add(drawn);
     const BP = typeof window !== 'undefined' ? window.BoardsyPeople : null;
     if (BP && BP.ready()) {
-      BP.kid(THREE, i, 'sit', { height: 1.95, hip: 0.12 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.tick = q.update; })
+      BP.kid(THREE, look || i, 'sit', { height: 1.95, hip: 0.12 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.tick = q.update; })
         .catch(() => {});
     }
     return g;
   }
   // A walking helper for the 3D world: the drawn walker until the lifelike child loads.
   // group.userData.walk(t, dt, speed) swings the legs either way.
-  function buildWalkerLive(THREE, i, top) {
+  function buildWalkerLive(THREE, i, top, look) {
     const g = new THREE.Group(); const drawn = buildWalker(THREE, i, top); g.add(drawn);
     g.userData.walk = (t, dt, speed) => { const sw = Math.sin(t * 9) * 0.4 * speed; const ll = drawn.getObjectByName('legL'); const lr = drawn.getObjectByName('legR'); if (ll) ll.rotation.x = sw; if (lr) lr.rotation.x = -sw; };
     const BP = typeof window !== 'undefined' ? window.BoardsyPeople : null;
     if (BP && BP.ready()) {
-      BP.kid(THREE, i, 'walk', { height: 1.45 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.walk = (t, dt, speed) => q.update(t, dt, speed); })
+      BP.kid(THREE, look || i, 'walk', { height: 1.45 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.walk = (t, dt, speed) => q.update(t, dt, speed); })
         .catch(() => {});
     }
     return g;

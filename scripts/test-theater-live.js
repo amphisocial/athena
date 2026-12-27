@@ -57,7 +57,14 @@ server.listen(0, async () => {
     ok('a student joins and gets the step, the room and the pen marks so far', ms && ms.role === 'student' && ms.state.beat === 1 && ms.state.playing === true && ms.state.room === 'classroom' && ms.strokes.length === 1);
     ok('pen points are kept on the board', ms.strokes[0].pts[1][1] === 1);
     ok('students get a seat but no token', typeof ms.seat === 'number' && !ms.token);
-    const leo = await client({ code: hs.code, name: 'Leo' });
+    const leo = await client({ code: hs.code, name: 'Leo', look: 'kid-5' });
+    await wait(100);
+    const odd = await client({ code: hs.code, name: 'Odd', look: '<x>' });
+    await wait(100);
+    const lp = maya.last('presence');
+    ok('everyone sees each student in the look they picked', lp.looks && lp.looks[leo.last('sync').seat] === 'kid-5' && host.last('presence').looks[leo.last('sync').seat] === 'kid-5');
+    ok('an odd look is dropped', !Object.values(lp.looks).includes('<x>') && Object.keys(lp.looks).length === 1);
+    odd.ws.close();
     await wait(100);
     const hp = host.last('presence');
     ok('the host sees names', hp.count === 2 && hp.roster.map((r) => r.name).sort().join() === 'Leo,Maya b');

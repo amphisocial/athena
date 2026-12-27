@@ -69,3 +69,5 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 .wd-actions .ico { font-size: 22px; }
 .wd-ghost { width: 100%; background: #eef2f7; color: #0f1e35; }
 @media (max-width: 560px) { .wd-lbl { display: none; } .wd-top .wd-chip { padding: 9px 11px; } }
+.wd-small { margin: 4px 0 12px; color: #475569; font: 400 13px/1.4 Inter, system-ui, sans-serif; }
+#lookSheet .wd-btn { width: 100%; }

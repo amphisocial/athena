@@ -16,12 +16,14 @@
  *   has(id)                         a lifelike model exists for this character
  *   person(THREE, id) -> Promise<{ group, update(t, dt, talking, mouth), stick, height }>
  *   kid(THREE, i, how) -> Promise<{ group, update(t, dt) }>   how: 'sit' | 'walk' | 'stand'
+ *                                   i is a number (any) or a look's id ('kid-3')
  *   KIDS                            how many different children there are
+ *   LOOKS                           the students' looks: { id, file, name, skirt? }
  */
 (function () {
   'use strict';
   const BASE = (typeof window !== 'undefined' && window.BOARDSY_PEOPLE_BASE) || '/people3d/';
-  const VERSION = 'p1';
+  const VERSION = 'p2';
 
   // Who is played by which model, and what they wear on top.
   const CAST = {
@@ -33,7 +35,16 @@
     'villain-f': { file: 'villain-f', extras: ['cape:6d28d9', 'tiara'] },
     'villain-m': { file: 'villain-m', extras: ['cape:7f1d1d', 'crown', 'pauldrons'] },
   };
-  const KIDS = ['kid-1', 'kid-2', 'kid-3', 'kid-4'];
+  // The students: everyday American school clothes. A student picks one of these as
+  // their own look (LOOKS), and the classmates and hallway students are drawn from them.
+  const LOOKS = [
+    { id: 'kid-1', file: 'kid-1', name: 'Pink top and jeans' },
+    { id: 'kid-2', file: 'kid-2', name: 'Blue sweatshirt and jeans' },
+    { id: 'kid-3', file: 'kid-3', name: 'White top and plaid skirt', skirt: 'plaid' },
+    { id: 'kid-4', file: 'kid-4', name: 'T-shirt and shorts' },
+    { id: 'kid-5', file: 'kid-5', name: 'Teal top and denim skirt', skirt: 'denim' },
+  ];
+  const KIDS = LOOKS.map((l) => l.file);
 
   const hasLoaders = () => typeof window !== 'undefined' && window.THREE && window.THREE.GLTFLoader && window.THREE.SkeletonUtils && window.MeshoptDecoder;
   const cache = {};
@@ -296,13 +307,69 @@
   // Children are built about 1.45 tall, the size of the drawn classmates.
   //   opts.height: standing height (default 1.45). Seated kids have their hips at
   //   opts.hip (default 0.12) so they sit where the drawn seated classmates sit.
+  // A short skirt that hangs from the hips. The thighs under it are painted in the
+  // same cloth, so it still reads as a skirt when the student sits.
+  function skirtTexture(THREE, kind) {
+    const n = 32; const d = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y += 1) {
+      for (let x = 0; x < n; x += 1) {
+        let c;
+        if (kind === 'plaid') {
+          const bx = x % 16 < 5; const by = y % 16 < 5;
+          c = bx && by ? [14, 40, 38] : bx || by ? [18, 62, 44] : [22, 32, 70];
+          if (x % 16 === 8 || y % 16 === 8) c = [150, 30, 38];
+        } else {
+          const v = ((x * 7 + y * 13) % 5) * 4; c = [52 + v, 78 + v, 120 + v];
+        }
+        d.set([c[0], c[1], c[2], 255], (y * n + x) * 4);
+      }
+    }
+    const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 1.5); t.needsUpdate = true;
+    return t;
+  }
+  function addSkirt(THREE, model, R, kind) {
+    const P = R.B.Pelvis; const LT = R.B.LThigh; const LC = R.B.LCalf; const RT = R.B.RThigh;
+    if (!P || !LT || !LC || !RT) return null;
+    model.updateMatrixWorld(true);
+    const hip = LT.o.getWorldPosition(new THREE.Vector3()); const knee = LC.o.getWorldPosition(new THREE.Vector3());
+    const hipR = RT.o.getWorldPosition(new THREE.Vector3());
+    const thigh = hip.y - knee.y; const half = Math.abs(hip.x - hipR.x) / 2;
+    const top = hip.y + thigh * 0.2; const hem = hip.y - thigh * 0.55;
+    const rTop = half + thigh * 0.2; const rHem = half + thigh * 0.4;
+    const geo = new THREE.CylinderGeometry(rTop, rHem, top - hem, 28, 1, true);
+    // A few soft folds round the hem.
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i += 1) {
+      const y = pos.getY(i); const a = Math.atan2(pos.getZ(i), pos.getX(i)); const f = 1 + (y < 0 ? Math.sin(a * 9) * 0.04 : 0);
+      pos.setX(i, pos.getX(i) * f); pos.setZ(i, pos.getZ(i) * f * 0.86);
+    }
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ map: skirtTexture(THREE, kind), roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = API.kidLift;
+    const mesh = new THREE.Mesh(geo, mat); mesh.name = 'skirt'; mesh.castShadow = true; mesh.frustumCulled = false;
+    const mid = hip.clone().add(hipR).multiplyScalar(0.5);
+    mesh.position.set(mid.x, (top + hem) / 2, mid.z - thigh * 0.04);
+    model.add(mesh); model.updateMatrixWorld(true);
+    P.o.attach(mesh);
+    return mesh;
+  }
+
+  function lookAt(i) {
+    if (typeof i === 'string') { const k = LOOKS.findIndex((l) => l.id === i); return LOOKS[k < 0 ? 0 : k]; }
+    return LOOKS[((i % LOOKS.length) + LOOKS.length) % LOOKS.length];
+  }
+
   function kid(THREE, i, how, opts) {
     const o = opts || {};
-    const file = KIDS[((i % KIDS.length) + KIDS.length) % KIDS.length];
+    const look = lookAt(i);
+    const file = look.file;
     return fetchModel(THREE, file).then((src) => {
       const model = prepare(THREE, src, API.kidLift);
       const R = rig(THREE, model);
       const m = measure(THREE, model, R);
+      const skirt = look.skirt && how !== 'sit' ? addSkirt(THREE, model, R, look.skirt) : null;
+      if (skirt) model.updateMatrixWorld(true);
       const fit = (o.height || 1.45) / (m.top - m.floor);
       const g = new THREE.Group(); const body = new THREE.Group(); body.add(model); g.add(body);
       model.position.y = -m.floor; body.scale.setScalar(fit);
@@ -311,7 +378,7 @@
         body.position.y = (o.hip == null ? 0.12 : o.hip) - hipY;
       }
       const baseY = body.position.y;
-      const seed = (i * 0.77) % 5;
+      const seed = ((typeof i === 'number' ? i : LOOKS.indexOf(look)) * 0.77) % 5;
       function update(t, dt, speed) {
         R.reset();
         relaxed(R, 0.6);
@@ -343,7 +410,48 @@
     });
   }
 
-  const API = { linear: true, lift: 0.22, kidLift: 0.05, ready: () => Boolean(hasLoaders()), has: (id) => Boolean(CAST[id]), person, kid, KIDS: KIDS.length, CAST, _cache: cache, _rig: rig };
+  // ---- the student's own look ----------------------------------------------------------
+  const MINE_KEY = 'boardsy.look';
+  function mine() {
+    try { const v = localStorage.getItem(MINE_KEY); if (v && LOOKS.some((l) => l.id === v)) return v; } catch (_) {}
+    return '';
+  }
+  function setMine(id) {
+    if (!LOOKS.some((l) => l.id === id)) return;
+    try { localStorage.setItem(MINE_KEY, id); } catch (_) {}
+  }
+  // A row of the looks to pick from, with a picture of each. It marks the one
+  // you have, saves your pick, and tells onPick.
+  function picker(box, onPick) {
+    if (typeof document === 'undefined' || !box) return;
+    if (!document.getElementById('bp-look-css')) {
+      const st = document.createElement('style'); st.id = 'bp-look-css';
+      st.textContent = '.bp-looks{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0 10px}'
+        + '.bp-look{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border:2px solid transparent;border-radius:12px;background:#f1f5f9;cursor:pointer;font:inherit;font-size:12px;line-height:1.2;color:#334155;text-align:center}'
+        + '.bp-look img{width:100%;aspect-ratio:7/10;object-fit:cover;border-radius:8px;display:block}'
+        + '.bp-look[aria-pressed="true"]{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:600}'
+        + '.bp-look:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}'
+        + '@media (max-width:420px){.bp-look span{display:none}}';
+      document.head.appendChild(st);
+    }
+    box.innerHTML = ''; box.classList.add('bp-looks'); box.setAttribute('role', 'group');
+    const now = mine();
+    LOOKS.forEach((l) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'bp-look'; b.dataset.look = l.id;
+      b.setAttribute('aria-pressed', String(l.id === now)); b.setAttribute('aria-label', l.name);
+      const img = document.createElement('img'); img.src = `${BASE}looks/${l.id}.jpg?v=${VERSION}`; img.alt = ''; img.loading = 'lazy';
+      const sp = document.createElement('span'); sp.textContent = l.name;
+      b.append(img, sp);
+      b.addEventListener('click', () => {
+        setMine(l.id);
+        box.querySelectorAll('.bp-look').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        if (onPick) onPick(l.id);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  const API = { linear: true, lift: 0.22, kidLift: 0.05, ready: () => Boolean(hasLoaders()), has: (id) => Boolean(CAST[id]), person, kid, KIDS: KIDS.length, LOOKS, look: lookAt, mine, setMine, picker, CAST, _cache: cache, _rig: rig };
   if (typeof window !== 'undefined') window.BoardsyPeople = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

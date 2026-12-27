@@ -714,7 +714,9 @@
         try {
           // Lifelike children for the nearest few; the rest stay light drawn ones.
           const lifelike = AV.buildKidLive && kids.children.length < (touch ? 6 : 12);
-          const kd = lifelike ? AV.buildKidLive(THREE, i) : AV.buildKid(THREE, i);
+          // In a live class each student shows in the look they picked.
+          const look = live && live.looks ? live.looks[i] : '';
+          const kd = lifelike ? AV.buildKidLive(THREE, i, look) : AV.buildKid(THREE, i);
           kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); k.userData.inner = kd; return k;
         } catch (e) { console.error('[theater] kid', e); }
       }
@@ -1059,7 +1061,7 @@
       let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
       if (m.type === 'sync') {
         synced = true; retry = 0;
-        live.code = m.code; live.token = m.token; live.count = m.count; live.seats = m.seats || [];
+        live.code = m.code; live.token = m.token; live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {};
         try { sessionStorage.setItem(HOST_KEY, JSON.stringify({ code: m.code, token: m.token, t: m.topic && m.topic.id })); } catch (_) {}
         if (resume) {
           // Back after a reload or a dropped connection: the room remembers the step and the pen marks.
@@ -1076,7 +1078,7 @@
         }
         paintLive();
       } else if (m.type === 'presence') {
-        live.count = m.count; live.seats = m.seats || []; live.roster = m.roster || []; paintLive();
+        live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; live.roster = m.roster || []; paintLive();
       } else if (m.type === 'hand') {
         live.hands.push({ id: m.id, name: m.name, text: m.text });
         toast(m.text ? `✋ ${m.name}: ${m.text}` : `✋ ${m.name} raised a hand`, 6000);
@@ -1117,14 +1119,15 @@
   let joinAttempt = null;
   function joinClass(code, name) {
     let ws;
-    try { ws = new WebSocket(wsUrl({ code, name })); } catch (_) { showJoinError("Couldn't reach the class."); return; }
+    const BPl = window.BoardsyPeople; const look = BPl && BPl.mine ? BPl.mine() : '';
+    try { ws = new WebSocket(wsUrl(look ? { code, name, look } : { code, name })); } catch (_) { showJoinError("Couldn't reach the class."); return; }
     joinAttempt = { code, name };
     let synced = false;
     ws.onmessage = async (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
       if (m.type === 'sync') {
         synced = true;
-        live = { role: 'student', ws, code: m.code, count: m.count, seats: m.seats || [], seat: m.seat };
+        live = { role: 'student', ws, code: m.code, count: m.count, seats: m.seats || [], looks: m.looks || {}, seat: m.seat };
         try { localStorage.setItem(NAME_KEY, name); } catch (_) {}
         const js = $('#joinSheet'); if (js.open) js.close();
         if (m.state && m.state.room && m.state.room !== room) { room = m.state.room; if (scene3d) scene3d.applyRoom(); }
@@ -1137,7 +1140,7 @@
       } else if (m.type === 'state') { if (live) live.lastState = m; follow(m); }
       else if (m.type === 'stroke') { strokes.push({ beat: m.beat, color: m.color, pts: m.pts }); drawBoard(); }
       else if (m.type === 'clear') { strokes = strokes.filter((s) => s.beat !== m.beat); drawBoard(); }
-      else if (m.type === 'presence') { if (live) { live.count = m.count; live.seats = m.seats || []; paintLive(); if (m.host === false) setCap('Your teacher stepped away. Stay in your seat.'); } }
+      else if (m.type === 'presence') { if (live) { live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; paintLive(); if (m.host === false) setCap('Your teacher stepped away. Stay in your seat.'); } }
       else if (m.type === 'react') { if (scene3d) scene3d.floatEmoji(m.emoji, m.seat); }
       else if (m.type === 'hand:sent') toast('Sent to your teacher.');
       else if (m.type === 'ended' || m.type === 'kicked') {
@@ -1377,6 +1380,8 @@
     catch (e) { console.error('[theater] 3D failed', e); goFlat(e && e.message); }
   }
   drawBoard(); paintControls();
+  // Students pick how they look in their seat when they join.
+  if (window.BoardsyPeople && window.BoardsyPeople.picker) window.BoardsyPeople.picker($('#joinLooks'));
 
   const joinCode = (qs.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const savedHost = loadJSON(sessionStorage, HOST_KEY);

@@ -12,7 +12,8 @@ SRC=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Asset
 CAST="teacher-f:Professions/Business_Female_01 teacher-m:Professions/Business_Male_01
   hero-f:Adults/Female_Adult_07 hero-m:Adults/Male_Adult_04 giant:Adults/Male_Adult_05
   villain-f:Adults/Female_Adult_03 villain-m:Adults/Male_Adult_03
-  kid-1:Children/Female_Child_01 kid-2:Children/Male_Child_01 kid-3:Children/Female_Child_02 kid-4:Children/Male_Child_02"
+  kid-1:Children/Female_Child_01 kid-2:Children/Male_Child_01 kid-4:Children/Male_Child_02"
+# kid-3 and kid-5 are Female_Child_01 in new clothes: see scripts/recolor-kid.py.
 for pair in $CAST; do
   name=${pair%%:*}; path=${pair#*:}; N=$(basename "$path"); D="$WORK/$N"
   mkdir -p "$D"
