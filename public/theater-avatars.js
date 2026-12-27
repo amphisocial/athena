@@ -14,7 +14,7 @@
  *   LIST                  [{ id, name, emoji, blurb, kind }]
  *   ACCENTS               [{ id, name, lang }] for the page's language
  *   get(id)               one entry, with lines in the page's language
- *   voiceStyle(id, accent) -> { lang, gender, pitch, rate, name }
+ *   voiceStyle(id, accent) -> { lang, gender, pitch, rate, lilt, pause, neural, mood, name, id }
  *   build(THREE, mat, id, makeOwl) -> { group, update(t, dt, talking, mouth), scale }
  *   buildKid(THREE, i)    a seated classmate, one light mesh
  *   buildWalker(THREE, i) a standing kid with legL / legR for walking
@@ -30,63 +30,63 @@
   // Each character's lines: hello, a word for a right and a wrong answer, and
   // a few quips said now and then between steps to keep it playful.
   const LIST = [
-    { id: 'teacher-f', name: 'Ms. Lane', emoji: '👩‍🏫', kind: 'teacher', gender: 'f', accent: 'us', pitch: 1.05, rate: 1.0,
+    { id: 'teacher-f', name: 'Ms. Lane', emoji: '👩‍🏫', kind: 'teacher', gender: 'f', accent: 'us', pitch: 1.06, rate: 1.0, lilt: 0.08, pause: 1.1, neural: 'hannah', mood: '',
       blurb: { en: 'Calm and clear, in a blouse and a knee-length skirt.', es: 'Tranquila y clara, con blusa y falda a la rodilla.', fr: 'Calme et claire, en chemisier et jupe aux genoux.' },
       lines: {
         en: { hello: "Hi, I'm Ms. Lane.", right: 'Yes, well done!', wrong: 'Not quite.', quips: ['Stay with me, this part is neat.', "You're doing great."] },
         es: { hello: 'Hola, soy la profesora Lane.', right: '¡Sí, muy bien!', wrong: 'No del todo.', quips: ['Sígueme, esta parte es genial.', 'Lo estás haciendo muy bien.'] },
         fr: { hello: 'Bonjour, je suis Madame Lane.', right: 'Oui, bravo !', wrong: 'Pas tout à fait.', quips: ['Restez avec moi, ce passage est chouette.', 'Vous vous débrouillez très bien.'] }
       } },
-    { id: 'teacher-m', name: 'Mr. Cole', emoji: '👨‍🏫', kind: 'teacher', gender: 'm', accent: 'us', pitch: 0.95, rate: 1.0,
+    { id: 'teacher-m', name: 'Mr. Cole', emoji: '👨‍🏫', kind: 'teacher', gender: 'm', accent: 'us', pitch: 0.96, rate: 1.0, lilt: 0.06, pause: 1.1, neural: 'daniel', mood: '',
       blurb: { en: 'Friendly and steady, in a grey suit.', es: 'Amable y paciente, con traje gris.', fr: 'Sympathique et posé, en costume gris.' },
       lines: {
         en: { hello: "Hello, I'm Mr. Cole.", right: 'Exactly right. Nice work!', wrong: 'Close, but not this time.', quips: ["Here's the fun part.", 'Nice and steady.'] },
         es: { hello: 'Hola, soy el profesor Cole.', right: '¡Exacto! Buen trabajo.', wrong: 'Casi, pero esta vez no.', quips: ['Aquí viene lo divertido.', 'Con calma y sin prisa.'] },
         fr: { hello: 'Bonjour, je suis Monsieur Cole.', right: 'Exactement ! Beau travail.', wrong: 'Presque, mais pas cette fois.', quips: ['Voici la partie amusante.', 'Tranquillement, pas à pas.'] }
       } },
-    { id: 'owl', name: 'Athena the owl', emoji: '🦉', kind: 'owl', gender: 'f', accent: 'us', pitch: 1.1, rate: 1.0,
+    { id: 'owl', name: 'Athena the owl', emoji: '🦉', kind: 'owl', gender: 'f', accent: 'us', pitch: 1.1, rate: 1.02, lilt: 0.1, pause: 1.0, neural: 'autumn', mood: '',
       blurb: { en: 'The wise owl from the rest of Boardsy.', es: 'La sabia lechuza de Boardsy.', fr: 'La chouette savante de Boardsy.' },
       lines: {
         en: { hello: "Hoo! It's Athena.", right: 'Hoo-ray, you got it!', wrong: 'Hmm, not quite.', quips: ['Hoo hoo, look at this!', 'Wise move, keep going.'] },
         es: { hello: '¡Uh uh! Soy Atenea.', right: '¡Bravo, lo lograste!', wrong: 'Mmm, no del todo.', quips: ['¡Uh uh, mira esto!', 'Muy sabio, sigue así.'] },
         fr: { hello: 'Hou hou ! C’est Athéna.', right: 'Hourra, tu as trouvé !', wrong: 'Hum, pas tout à fait.', quips: ['Hou hou, regarde ça !', 'Très sage, continue.'] }
       } },
-    { id: 'hero-f', name: 'Agent Vega', emoji: '🕵️‍♀️', kind: 'hero', gender: 'f', accent: 'ie', pitch: 1.05, rate: 1.05,
+    { id: 'hero-f', name: 'Agent Vega', emoji: '🕵️‍♀️', kind: 'hero', gender: 'f', accent: 'ie', pitch: 1.04, rate: 1.06, lilt: 0.06, pause: 0.85, neural: 'diana', mood: '',
       blurb: { en: 'A sleek spy with gadgets and a secret mission: your lesson.', es: 'Una espía con artilugios y una misión secreta: tu lección.', fr: 'Une espionne pleine de gadgets, en mission secrète : ta leçon.' },
       lines: {
         en: { hello: 'Agent Vega reporting. Your mission: crack this topic.', right: 'Mission accomplished!', wrong: "Close. Let's check the clues again.", quips: ['Top secret tip coming up.', 'Stay sharp, agent.', 'Decoding the next clue.'] },
         es: { hello: 'Agente Vega al habla. Tu misión: descifrar este tema.', right: '¡Misión cumplida!', wrong: 'Casi. Revisemos las pistas otra vez.', quips: ['Pista ultrasecreta en camino.', 'Atento, agente.', 'Descifrando la siguiente pista.'] },
         fr: { hello: 'Agent Vega au rapport. Ta mission : percer ce sujet.', right: 'Mission accomplie !', wrong: 'Presque. Revoyons les indices.', quips: ['Astuce top secrète en approche.', 'Reste vigilant, agent.', 'Je décode le prochain indice.'] }
       } },
-    { id: 'hero-m', name: 'Kai Flip', emoji: '🤸', kind: 'hero', gender: 'm', accent: 'au', pitch: 1.12, rate: 1.1,
+    { id: 'hero-m', name: 'Kai Flip', emoji: '🤸', kind: 'hero', gender: 'm', accent: 'au', pitch: 1.1, rate: 1.1, lilt: 0.12, pause: 0.75, neural: 'austin', mood: 'excited',
       blurb: { en: 'An acrobat hero who flips through every problem.', es: 'Un héroe acróbata que salta por cada problema.', fr: 'Un héros acrobate qui virevolte dans chaque problème.' },
       lines: {
         en: { hello: "Kai Flip, flipping in! Let's bounce through this.", right: 'Woo, perfect landing!', wrong: 'Wobbly landing. Let’s try that flip again.', quips: ['Big jump coming up!', 'Hang on tight!', 'Backflip into the next step!'] },
         es: { hello: '¡Kai Flip llega dando volteretas! Vamos a saltar por esto.', right: '¡Uuu, aterrizaje perfecto!', wrong: 'Aterrizaje torcido. Intentemos esa voltereta otra vez.', quips: ['¡Se viene un gran salto!', '¡Agárrate fuerte!', '¡Voltereta al siguiente paso!'] },
         fr: { hello: 'Kai Flip arrive en salto ! On rebondit là-dessus.', right: 'Youhou, atterrissage parfait !', wrong: 'Atterrissage bancal. On refait ce salto.', quips: ['Grand saut en vue !', 'Accroche-toi !', 'Salto vers l’étape suivante !'] }
       } },
-    { id: 'giant', name: 'Big Bo', emoji: '💪', kind: 'hero', gender: 'm', accent: 'scot', pitch: 0.62, rate: 0.9,
+    { id: 'giant', name: 'Big Bo', emoji: '💪', kind: 'hero', gender: 'm', accent: 'scot', pitch: 0.8, rate: 0.92, lilt: 0.07, pause: 1.2, neural: 'troy', mood: 'cheerful',
       blurb: { en: 'A gentle giant, super strong and super kind.', es: 'Un gigante amable, súper fuerte y súper bueno.', fr: 'Un gentil géant, super fort et super doux.' },
       lines: {
         en: { hello: 'Hello, little friend. Big Bo is here to help.', right: 'Ho ho! Strong thinking!', wrong: 'No worries. Even Big Bo trips sometimes.', quips: ['Lifting this idea up for you.', 'Easy does it.', 'Brains are muscles too!'] },
         es: { hello: 'Hola, amiguito. Big Bo viene a ayudarte.', right: '¡Jo jo! ¡Qué mente tan fuerte!', wrong: 'Tranquilo. Hasta Big Bo tropieza a veces.', quips: ['Te levanto esta idea.', 'Con calma.', '¡El cerebro también es un músculo!'] },
         fr: { hello: 'Bonjour, petit ami. Big Bo est là pour t’aider.', right: 'Ho ho ! Quelle force de réflexion !', wrong: 'Pas grave. Même Big Bo trébuche parfois.', quips: ['Je soulève cette idée pour toi.', 'Doucement.', 'Le cerveau est un muscle aussi !'] }
       } },
-    { id: 'robot', name: 'Professor Cog', emoji: '🤖', kind: 'robot', gender: 'm', accent: 'us', pitch: 0.45, rate: 0.95,
+    { id: 'robot', name: 'Professor Cog', emoji: '🤖', kind: 'robot', gender: 'm', accent: 'us', pitch: 0.82, rate: 0.98, lilt: 0.025, pause: 1.25, neural: 'daniel', mood: 'professionally',
       blurb: { en: 'A robot professor with glowing eyes and a beep for every idea.', es: 'Un profesor robot con ojos brillantes y un pitido para cada idea.', fr: 'Un professeur robot aux yeux lumineux, un bip pour chaque idée.' },
       lines: {
         en: { hello: 'Greetings, human students. Professor Cog, online.', right: 'Correct. Processing... awesome!', wrong: 'Error detected. Recalculating together.', quips: ['Beep boop. Loading the next idea.', 'Data looks good.', 'Running learning dot exe.'] },
         es: { hello: 'Saludos, estudiantes humanos. Profesor Cog, en línea.', right: 'Correcto. Procesando... ¡genial!', wrong: 'Error detectado. Recalculamos juntos.', quips: ['Bip bup. Cargando la siguiente idea.', 'Los datos se ven bien.', 'Ejecutando aprender punto exe.'] },
         fr: { hello: 'Salutations, élèves humains. Professeur Cog, en ligne.', right: 'Correct. Traitement... génial !', wrong: 'Erreur détectée. On recalcule ensemble.', quips: ['Bip boup. Chargement de l’idée suivante.', 'Les données sont bonnes.', 'Exécution de apprendre point exe.'] }
       } },
-    { id: 'villain-f', name: 'Madame Minus', emoji: '🦹‍♀️', kind: 'villain', gender: 'f', accent: 'uk', pitch: 0.85, rate: 0.9,
+    { id: 'villain-f', name: 'Madame Minus', emoji: '🦹‍♀️', kind: 'villain', gender: 'f', accent: 'uk', pitch: 0.9, rate: 0.92, lilt: 0.09, pause: 1.35, neural: 'diana', mood: 'dramatically',
       blurb: { en: 'A sly villain who takes away wrong answers.', es: 'Una villana astuta que se lleva las respuestas incorrectas.', fr: 'Une méchante rusée qui retire les mauvaises réponses.' },
       lines: {
         en: { hello: 'Ah, my little students. Madame Minus has a lesson for you.', right: 'Curses! You got it right.', wrong: 'Ha! Not quite, darling.', quips: ['Pay attention, darlings.', 'I shall subtract your confusion.'] },
         es: { hello: 'Ah, mis pequeños alumnos. Madame Minus tiene una lección para ustedes.', right: '¡Rayos! Lo hiciste bien.', wrong: '¡Ja! No del todo, querido.', quips: ['Presten atención, queridos.', 'Restaré su confusión.'] },
         fr: { hello: 'Ah, mes petits élèves. Madame Minus a une leçon pour vous.', right: 'Malédiction ! Tu as trouvé.', wrong: 'Ha ! Pas tout à fait, mon cher.', quips: ['Soyez attentifs, mes chéris.', 'Je vais soustraire votre confusion.'] }
       } },
-    { id: 'villain-m', name: 'Emperor Zero', emoji: '👑', kind: 'villain', gender: 'm', accent: 'uk', pitch: 0.32, rate: 0.82,
+    { id: 'villain-m', name: 'Emperor Zero', emoji: '👑', kind: 'villain', gender: 'm', accent: 'uk', pitch: 0.74, rate: 0.88, lilt: 0.08, pause: 1.5, neural: 'troy', mood: 'dramatic',
       blurb: { en: 'An armored emperor with a booming voice. Can you outsmart him?', es: 'Un emperador con armadura y voz retumbante. ¿Podrás ganarle?', fr: 'Un empereur en armure à la voix tonnante. Sauras-tu le déjouer ?' },
       lines: {
         en: { hello: 'Kneel before Emperor Zero! Today, you will learn... everything.', right: 'Impossible! You have defeated my puzzle.', wrong: 'Ha! Zero points... for now. Try again.', quips: ['My armor cannot stop your brain.', 'Behold, the next step!', 'Mwahaha, keep up!'] },
@@ -140,7 +140,7 @@
 
   function voiceStyle(id, accentId) {
     const a = get(id); const ac = accent(accentId) || accent(a.accent) || accentsNow()[0];
-    return { lang: ac.lang, prefer: ac.prefer || null, gender: a.gender, pitch: a.pitch, rate: a.rate, name: a.name };
+    return { lang: ac.lang, prefer: ac.prefer || null, gender: a.gender, pitch: a.pitch, rate: a.rate, lilt: a.lilt, pause: a.pause, neural: a.neural, mood: a.mood, name: a.name, id: a.id };
   }
 
   // ---- building the 3D people --------------------------------------------------------

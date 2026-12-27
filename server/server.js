@@ -2948,6 +2948,26 @@ const tutorAI = () => {
   return (prompt) => { tutorCalls.push(Date.now()); return callProviderRaw(prompt); };
 };
 
+// A lifelike AI voice (off unless TTS_PROVIDER=groq; see server/tts.js).
+const tts = require('./tts').createTts();
+app.get('/api/tts/status', (req, res) => res.json(tts.status()));
+app.post('/api/tts', async (req, res) => {
+  try {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+    const out = await tts.speech(req.body || {}, ip);
+    if (out.status !== 200) {
+      if (out.detail) console.warn('[tts]', out.detail);
+      return res.status(out.status).json({ ok: false, error: out.error });
+    }
+    res.set('Content-Type', 'audio/wav');
+    res.set('Cache-Control', 'public, max-age=604800');
+    res.send(out.audio);
+  } catch (e) {
+    console.warn('[tts]', e && e.message);
+    res.status(502).json({ ok: false, error: 'The voice is not available right now.' });
+  }
+});
+
 const i18n = require('./i18n');
 
 async function tutorTopic(id) {
