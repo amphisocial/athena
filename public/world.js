@@ -764,5 +764,7 @@
     show(null);
     canvas.tabIndex = 0;
     requestAnimationFrame(frame);
+    // A walk around the school earns a few coins once a day (signed in only).
+    setTimeout(() => { if (window.BoardsyRewards) window.BoardsyRewards.earn('world', ''); }, 15000);
   })();
 })();

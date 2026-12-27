@@ -93,6 +93,9 @@
 
   const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 
+  const earn = (kind, ref) => { if (window.BoardsyRewards) window.BoardsyRewards.earn(kind, ref); };
+  const hashQ = (q) => { let h = 0; String(q || '').split('').forEach((c) => { h = ((h << 5) - h + c.charCodeAt(0)) | 0; }); return (h >>> 0).toString(36); };
+
   // ---- flashcards ----------------------------------------------------------------
   function paintCard() {
     const c = data.items[i];
@@ -168,6 +171,11 @@
     const n = data.items.length;
     const right = data.items.reduce((s, it, k) => s + (answers[k] === it.answer ? 1 : 0), 0);
     const pct = Math.round((right / n) * 100);
+    // Coins (signed in only): each right answer, the finished set, and a perfect score.
+    data.items.forEach((it, k) => { if (answers[k] === it.answer) earn('right', `${it.topic || req.topicIds[0] || ''}:${hashQ(it.q)}`); });
+    const setRef = `${data.kind}:${req.level || ''}:${req.topicIds.join(',')}`;
+    earn('practice', setRef);
+    if (pct === 100 && n >= 5) earn('perfect', setRef);
     $('#scoreBig').textContent = `${right} / ${n}`;
     $('#scoreSub').textContent = pct >= 90 ? 'Amazing work!' : pct >= 70 ? 'Nice work! Look over the ones you missed.' : pct >= 40 ? 'Good try. The answers below show how each one works.' : 'This one is worth another look. Read the answers below, then try a new set.';
     const missed = [];
@@ -259,7 +267,11 @@
   function wire() {
     $('#flip').addEventListener('click', () => $('#flip').classList.toggle('is-back'));
     $('#prevCard').addEventListener('click', () => { if (i > 0) { i -= 1; paintCard(); } });
-    $('#nextCard').addEventListener('click', () => { i = i < data.items.length - 1 ? i + 1 : 0; paintCard(); });
+    $('#nextCard').addEventListener('click', () => {
+      if (i === data.items.length - 1) earn('flashcards', req.topicIds.join(','));
+      i = i < data.items.length - 1 ? i + 1 : 0;
+      paintCard();
+    });
     $('#qNext').addEventListener('click', next);
     $('#qPrev').addEventListener('click', () => { if (i > 0) { i -= 1; paintQuestion(); } });
     $('#retryBtn').addEventListener('click', () => make(false));

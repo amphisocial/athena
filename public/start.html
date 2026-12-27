@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/learn.css?v=learn3" />
-  <link rel="stylesheet" href="/start.css?v=lang1" />
+  <link rel="stylesheet" href="/start.css?v=r1" />
   <script src="/i18n.js?v=talk1"></script>
 </head>
 <body data-page="start">
@@ -43,12 +43,13 @@
         <div class="lx-owl-sm" data-owl></div>
         <h1>Hi! Who's here today?</h1>
       </div>
+      <button type="button" class="st-snap" data-snap><span class="st-emoji" aria-hidden="true">📸</span><b>Snap my homework</b><small>Take a photo and jump straight into that topic</small></button>
       <div class="st-roles">
         <button type="button" class="st-role" data-role="student"><span class="st-emoji" aria-hidden="true">🎒</span><b>I'm a student</b><small>Learn a topic, practice, take a test</small></button>
         <button type="button" class="st-role" data-role="parent"><span class="st-emoji" aria-hidden="true">🏡</span><b>I'm a parent</b><small>Flashcards and practice for my child</small></button>
         <button type="button" class="st-role" data-role="teacher"><span class="st-emoji" aria-hidden="true">🍎</span><b>I'm a teacher</b><small>Make class material, tests and handouts</small></button>
       </div>
-      <p class="lx-foot"><a href="/?home=1" id="skipLink">Skip, show me the full site</a> · <a href="#" id="langLink">🌐 Language</a></p>
+      <p class="lx-foot"><a href="/?home=1" id="skipLink">Skip, show me the full site</a> · <a href="#" id="langLink">🌐 Language</a> · <a href="#" data-account="signin">Sign in</a></p>
     </section>
 
     <!-- ===== 1b. Students: game mode or simple view? ===== -->
@@ -61,6 +62,7 @@
       <div class="st-roles">
         <a class="st-role st-mode-game" href="/world" id="modeGame"><span class="st-emoji" aria-hidden="true">🎮</span><b>Game mode</b><small>Walk through a 3D school with the arrow keys. Follow Athena to your grade and subject.</small></a>
         <button type="button" class="st-role" id="modeSimple"><span class="st-emoji" aria-hidden="true">📋</span><b>Simple view</b><small>Pick your grade, subject and topic from lists</small></button>
+        <button type="button" class="st-snap" data-snap><span class="st-emoji" aria-hidden="true">📸</span><b>Snap my homework</b><small>Take a photo and jump straight into that topic</small></button>
       </div>
     </section>
 
@@ -107,6 +109,8 @@
         <button role="tab" data-subject="science" aria-selected="false">Science</button>
       </div>
 
+      <div class="st-me" id="meCard" hidden></div>
+
       <div class="st-quick" id="quickRow"></div>
 
       <h2 class="st-h2">Pick a topic</h2>
@@ -132,7 +136,84 @@
         <button class="lx-btn lx-btn-big" id="multiGo" type="button" disabled>Start the test</button>
       </div>
     </section>
+
+    <!-- ===== Snap my homework: what the photo shows, and where to go ===== -->
+    <section class="lx-view" id="hwView" hidden>
+      <header class="lx-top">
+        <button class="lx-icon" type="button" id="hwBack" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="lx-bar-title">My homework</span>
+        <span class="lx-icon"></span>
+      </header>
+      <img id="hwPhoto" class="hw-photo" alt="Your homework photo" hidden />
+      <div id="hwBody"></div>
+    </section>
   </div>
+  <input type="file" id="snapFile" accept="image/*" hidden />
+
+  <!-- ===== Save my progress: make an account or sign in ===== -->
+  <dialog class="lx-dialog ac-dialog" id="acctDialog" aria-labelledby="acTitle">
+    <button class="lx-icon ac-close" type="button" id="acClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+
+    <div data-step="choose">
+      <p class="ac-big" aria-hidden="true">🪙 🏅 🔥</p>
+      <h2 id="acTitle">Save your progress</h2>
+      <p class="ac-sub">With a free account you earn coins and badges, keep your streak, and pick up on any device.</p>
+      <button type="button" class="lx-btn lx-btn-big ac-wide" data-go="signup">Make a free account</button>
+      <button type="button" class="lx-btn lx-btn-ghost ac-wide" data-go="signin">I already have one</button>
+    </div>
+
+    <form data-step="age" id="acAgeForm" hidden>
+      <h2>When were you born?</h2>
+      <div class="ac-row"><select id="acMonth" aria-label="Month"></select><select id="acYear" aria-label="Year"></select></div>
+      <p class="ac-err" role="alert"></p>
+      <button class="lx-btn lx-btn-big ac-wide" type="submit">Next</button>
+    </form>
+
+    <form data-step="adult" id="acAdultForm" hidden>
+      <h2>Make your account</h2>
+      <label>First name <small>(optional)</small><input name="firstName" autocomplete="given-name" maxlength="40" /></label>
+      <label>Email<input name="email" type="email" autocomplete="email" required /></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required /><small>8 or more characters, with a number</small></label>
+      <p class="ac-err" role="alert"></p>
+      <button class="lx-btn lx-btn-big ac-wide" type="submit">Make my account</button>
+    </form>
+
+    <form data-step="parent" id="acParentForm" hidden>
+      <h2>Ask a grown-up</h2>
+      <p class="ac-sub">You're under 13, so a parent or guardian says yes first. We'll email them a link.</p>
+      <label>Your grown-up's email<input name="parentEmail" type="email" autocomplete="off" required /></label>
+      <p class="ac-err" role="alert"></p>
+      <button class="lx-btn lx-btn-big ac-wide" type="submit">Email my grown-up</button>
+      <p class="ac-sub ac-small">You can keep learning while you wait.</p>
+    </form>
+
+    <div data-step="wait" hidden>
+      <p class="ac-big" aria-hidden="true">📬</p>
+      <h2>Waiting for a yes</h2>
+      <p class="ac-sub" id="acWaitMsg">We emailed your grown-up. Ask them to open it and say yes. This page will notice.</p>
+      <button type="button" class="lx-btn lx-btn-big ac-wide" id="acCheck">Check now</button>
+      <p class="ac-sub ac-small"><a href="#" id="acRestart">Use a different email</a></p>
+    </div>
+
+    <form data-step="kid" id="acKidForm" hidden>
+      <p class="ac-big" aria-hidden="true">🎉</p>
+      <h2>Your grown-up said yes!</h2>
+      <p class="ac-sub">Pick a username. Don't use your real name.</p>
+      <label>Username<input name="username" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}" maxlength="20" required /><small>3 to 20 letters, numbers or _</small></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required /><small>8 or more characters, with a number</small></label>
+      <p class="ac-err" role="alert"></p>
+      <button class="lx-btn lx-btn-big ac-wide" type="submit">Make my account</button>
+    </form>
+
+    <form data-step="signin" id="acSigninForm" hidden>
+      <h2>Welcome back</h2>
+      <label>Email or username<input name="who" autocomplete="username" required /></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required /></label>
+      <p class="ac-err" role="alert"></p>
+      <button class="lx-btn lx-btn-big ac-wide" type="submit">Sign in</button>
+      <p class="ac-sub ac-small">New here? <a href="#" data-go="signup">Make a free account</a></p>
+    </form>
+  </dialog>
 
   <!-- ===== Topic sheet: a few big options for this role ===== -->
   <dialog class="lx-dialog st-sheet" id="topicSheet" aria-labelledby="sheetTitle">
@@ -156,7 +237,10 @@
 
   <script src="/learn-avatar.js?v=lang1"></script>
   <script src="/subjects.js?v=ap1"></script>
-  <script src="/start.js?v=ap1"></script>
+  <script src="/rewards.js?v=r1"></script>
+  <script src="/account.js?v=r1"></script>
+  <script src="/snap.js?v=r1"></script>
+  <script src="/start.js?v=r1"></script>
   <script src="/theater-link.js?v=theater1" defer></script>
 </body>
 </html>
