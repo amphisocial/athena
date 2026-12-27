@@ -31,7 +31,7 @@
   // a few quips said now and then between steps to keep it playful.
   const LIST = [
     { id: 'teacher-f', name: 'Ms. Lane', emoji: '👩‍🏫', kind: 'teacher', gender: 'f', accent: 'us', pitch: 1.05, rate: 1.0,
-      blurb: { en: 'Calm and clear, in a navy suit.', es: 'Tranquila y clara, con traje azul marino.', fr: 'Calme et claire, en tailleur bleu marine.' },
+      blurb: { en: 'Calm and clear, in a cardigan and a long skirt.', es: 'Tranquila y clara, con cárdigan y falda larga.', fr: 'Calme et claire, en gilet et jupe longue.' },
       lines: {
         en: { hello: "Hi, I'm Ms. Lane.", right: 'Yes, well done!', wrong: 'Not quite.', quips: ['Stay with me, this part is neat.', "You're doing great."] },
         es: { hello: 'Hola, soy la profesora Lane.', right: '¡Sí, muy bien!', wrong: 'No del todo.', quips: ['Sígueme, esta parte es genial.', 'Lo estás haciendo muy bien.'] },
@@ -150,8 +150,8 @@
   // from simple shapes, so nothing is downloaded. Built at life size (about 1.85
   // tall, feet at 0, facing the audience along +z).
   const LOOKS = {
-    'teacher-f': { build: 'f', skin: 0xe8b98a, eyes: 0x6b4423, top: 0x1e3a8a, legs: 0x1e3a8a, shoes: 0x111827, shirt: 0xffffff, hair: 0x5b3a1e, hairStyle: 'bob', skirt: true, tights: 0xd6a77a, glasses: true, lips: 0xc2415d, suit: true },
-    'teacher-m': { build: 'm', skin: 0x9a6236, eyes: 0x3b2314, top: 0x4b5563, legs: 0x374151, shoes: 0x111827, shirt: 0xffffff, tie: 0xb91c1c, hair: 0x15110e, hairStyle: 'short', lips: 0x7a4030, suit: true, stubble: true },
+    'teacher-f': { build: 'f', skin: 0xf3d3b8, eyes: 0x5b7a99, top: 0xeef0f2, legs: 0x3b4f7a, shoes: 0x111827, hair: 0x5b3a1e, hairStyle: 'bob', skirt: true, longSkirt: true, lips: 0xc2415d },
+    'teacher-m': { build: 'm', skin: 0xeac4a2, eyes: 0x4a6a8a, top: 0x4b5563, legs: 0x374151, shoes: 0x111827, shirt: 0xffffff, tie: 0xb91c1c, hair: 0x3b2a1e, hairStyle: 'short', lips: 0xb0675a, suit: true, stubble: true },
     'hero-f': { build: 'f', skin: 0xf0c8a4, eyes: 0x0f766e, top: 0x1e293b, legs: 0x1e293b, shoes: 0x0f172a, boots: true, gloves: 0x0f172a, belt: 0x14b8a6, zip: 0x2dd4bf, gadget: 0x22d3ee, hair: 0x3b2314, hairStyle: 'bun', lips: 0xb83a52 },
     'hero-m': { build: 'm', skin: 0xc68642, eyes: 0x3b2314, top: 0xfacc15, legs: 0x0f766e, shoes: 0xffffff, sleeves: 0x0f766e, belt: 0x0f766e, emblem: '↺', emblemColor: '#facc15', goggles: 0xf97316, hair: 0x231a12, hairStyle: 'swoop', lips: 0x7a4030 },
     giant: { build: 'm', size: 1.14, broad: 1.42, skin: 0xd59a6a, eyes: 0x3b2314, top: 0xea580c, legs: 0x1d4ed8, overalls: 0x1d4ed8, shoes: 0x78350f, boots: true, hair: 0x4a2c17, hairStyle: 'short', beard: 0x4a2c17, lips: 0x8a4a35 },
@@ -421,7 +421,11 @@
       if (L.shoes === 0xffffff) K.sphere(0.072 * T, 0x0f766e, 0, -0.44, 0.045, knee, 0.88, 0.25, 1.62, 14);
     });
     // Hips, torso and shoulders, shaped on a lathe and flattened front to back.
-    if (L.skirt) { const sk = K.mesh(latheGeo(THREE, [[0.23, 0.5], [0.2, 0.62], [0.165, 0.8], [0.15, 0.95], [0.14, 0.99]]), K.std(L.legs), 0, 0, 0, body); sk.scale.z = 0.78; }
+    if (L.skirt) {
+      // A long skirt falls to the middle of the calf; a short one stops above the knee.
+      const prof = L.longSkirt ? [[0.27, 0.2], [0.25, 0.4], [0.21, 0.62], [0.165, 0.8], [0.15, 0.95], [0.14, 0.99]] : [[0.23, 0.5], [0.2, 0.62], [0.165, 0.8], [0.15, 0.95], [0.14, 0.99]];
+      const sk = K.mesh(latheGeo(THREE, prof), K.std(L.legs), 0, 0, 0, body); sk.scale.z = 0.78;
+    }
     else K.sphere(0.158 * W, L.legs, 0, hipY + 0.03, 0, body, 1, 0.55, 0.72, 20);
     const torsoProf = F
       ? [[0.15, 0.9], [0.155, 0.95], [0.13, 1.05], [0.135, 1.16], [0.165, 1.28], [0.17, 1.36], [0.165, 1.44], [0.11, 1.5], [0.05, 1.54]]

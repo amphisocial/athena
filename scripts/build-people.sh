@@ -9,7 +9,7 @@ OUT="$HERE/../public/people3d"
 WORK=${WORK:-/tmp/rb}
 TOOLS=${TOOLS:-$HERE}
 SRC=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars
-CAST="teacher-f:Professions/Business_Female_01 teacher-m:Professions/Business_Male_01
+CAST="teacher-f:Adults/Female_Adult_02 teacher-m:Professions/Business_Male_01
   hero-f:Adults/Female_Adult_07 hero-m:Adults/Male_Adult_04 giant:Adults/Male_Adult_05
   villain-f:Adults/Female_Adult_03 villain-m:Adults/Male_Adult_03
   kid-1:Children/Female_Child_01 kid-2:Children/Male_Child_01 kid-4:Children/Male_Child_02"

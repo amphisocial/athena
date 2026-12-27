@@ -23,11 +23,11 @@
 (function () {
   'use strict';
   const BASE = (typeof window !== 'undefined' && window.BOARDSY_PEOPLE_BASE) || '/people3d/';
-  const VERSION = 'p2';
+  const VERSION = 'p3';
 
   // Who is played by which model, and what they wear on top.
   const CAST = {
-    'teacher-f': { file: 'teacher-f' },
+    'teacher-f': { file: 'teacher-f', skirt: 'long' },   // a long, casual skirt over her own
     'teacher-m': { file: 'teacher-m' },
     'hero-f': { file: 'hero-f', extras: ['earpiece', 'gadget'] },
     'hero-m': { file: 'hero-m', extras: ['goggles'] },
@@ -89,6 +89,21 @@
         ax.set(x, y, z).applyQuaternion(b.w0inv).normalize();
         b.d.premultiply(tmp.setFromAxisAngle(ax, ang));
         b.o.quaternion.copy(b.q0).multiply(b.d);
+      },
+      // Swing a bone (on top of its turns so far) so it points along dir (model space),
+      // amount 0..1 of the way. The bone's own direction is toward its first child bone.
+      aim(n, dir, amount) {
+        const b = B[n]; if (!b || !(amount > 0)) return;
+        if (!b.rest) {
+          const kid = b.o.children.find((c) => c.isBone); if (!kid) return;
+          b.rest = kid.position.clone().normalize();   // bone-local, at rest
+        }
+        // Where it points now: the rest direction turned by the bone's own turns, into model space.
+        const now = b.rest.clone().applyQuaternion(b.d).applyQuaternion(b.w0inv.clone().invert());
+        const q = new THREE.Quaternion().setFromUnitVectors(now.normalize(), dir.clone().normalize());
+        const ang = 2 * Math.acos(Math.max(-1, Math.min(1, q.w))); if (ang < 1e-4) return;
+        const sn = Math.sqrt(Math.max(1e-9, 1 - q.w * q.w));
+        this.turn(n, q.x / sn, q.y / sn, q.z / sn, ang * amount);
       },
     };
   }
@@ -254,6 +269,7 @@
       const m = measure(THREE, model, R);
       const H = m.top - m.floor;
       const wearing = wear(THREE, model, R, costume(THREE, R, c.extras, H));
+      if (c.skirt) addSkirt(THREE, model, R, c.skirt, API.lift);
       const fit = 1.85 / H;
       const body = new THREE.Group(); body.add(model);
       model.position.y = -m.floor;
@@ -271,6 +287,12 @@
       const holdStick = (p) => { pivot.rotation.set(0.15 * (1 - p), 0, -R.armDown + 0.05 - p * (Math.PI / 2 - R.armDown + 0.05)); };
 
       let point = 0; const seed = (id.length * 1.37) % 3;
+      // Where the board is, as a direction from the teacher's shoulder (x = toward the
+      // board's side of the stage, y = up, z = toward the class). In the theater the
+      // teacher stands left of the board and a little in front of it, so the board is
+      // to the side, up a little and behind. The page can change it (api.aim).
+      const api = { aim: new THREE.Vector3(3.3, 1.05, -2.8) };
+      const toward = new THREE.Vector3(); const upY = new THREE.Vector3(0, 1, 0);
       function update(t, dt, talking, mouth) {
         R.reset();
         relaxed(R, 1);
@@ -281,24 +303,32 @@
         // Turning toward the board (+x) to point at it with the stick while explaining.
         const toBoard = talking && Math.sin(t * 0.55) > -0.2;
         point += ((toBoard ? 1 : 0) - point) * Math.min(1, dt * 3);
-        body.rotation.y = 0.15 + point * 0.55;
-        R.turn('RUpperArm', 1, 0, 0, -point * (1.45 + Math.sin(t * 2.3) * 0.06));
-        R.turn('RUpperArm', 0, 1, 0, point * 0.35);
+        body.rotation.y = 0.15 + point * 1.0;
+        // The right arm swings round to the board, the stick in line with it, its tip
+        // moving a little along the line being explained.
+        toward.copy(api.aim).normalize();
+        toward.y += Math.sin(t * 2.3) * 0.04; toward.x += Math.sin(t * 1.1) * 0.04;
+        toward.applyAxisAngle(upY, -body.rotation.y);
+        R.turn('RForearm', 0, 1, 0, -0.05 * point);   // straighten the elbow
+        R.aim('RUpperArm', toward, point);
         holdStick(point);
+        // The pointing hand closes round the stick.
+        ['1', '2', '3', '4'].forEach((f) => { R.turn(`RFinger${f}1`, 1, 0, 0, point * 0.9); R.turn(`RFinger${f}2`, 1, 0, 0, point * 0.9); });
         // The other hand talks: it lifts and opens toward the class.
         const g = talking && !toBoard ? Math.abs(Math.sin(t * 2)) : 0;
         R.turn('LUpperArm', 1, 0, 0, -g * 0.35);
         R.turn('LForearm', 0, 1, 0, -g * 1.1);
         R.turn('LHand', 1, 0, 0, g * 0.5);
         // Head: nods while talking, turns with the body to the board and back.
-        R.turn('Neck', 0, 1, 0, point * 0.25 + (toBoard ? 0 : Math.sin(t * 0.4) * 0.12));
+        R.turn('Neck', 0, 1, 0, point * 0.35 + (toBoard ? 0 : Math.sin(t * 0.4) * 0.12));
+        R.turn('Neck', 1, 0, 0, -point * 0.08);
         R.turn('Head', 1, 0, 0, talking ? Math.sin(t * 3.1) * 0.05 : Math.sin(t * 0.8) * 0.02);
         R.turn('Head', 0, 0, 1, talking ? Math.sin(t * 1.7) * 0.03 : 0);
         face(R, t, talking, mouth, seed);
         if (wearing.cape) wearing.cape.rotation.x = 0.08 + Math.sin(t * 2.2) * 0.04 + point * 0.06;
       }
       update(0, 0.016, false, 0);
-      return { group: root, update, kind: 'person', lifelike: true };
+      return Object.assign(api, { group: root, update, kind: 'person', lifelike: true });
     });
   }
 
@@ -318,6 +348,9 @@
           const bx = x % 16 < 5; const by = y % 16 < 5;
           c = bx && by ? [14, 40, 38] : bx || by ? [18, 62, 44] : [22, 32, 70];
           if (x % 16 === 8 || y % 16 === 8) c = [150, 30, 38];
+        } else if (kind === 'long') {
+          // soft heathered navy cotton
+          const v = ((x * 5 + y * 11) % 7) * 3; c = [40 + v, 52 + v, 84 + v];
         } else {
           const v = ((x * 7 + y * 13) % 5) * 4; c = [52 + v, 78 + v, 120 + v];
         }
@@ -328,25 +361,31 @@
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 1.5); t.needsUpdate = true;
     return t;
   }
-  function addSkirt(THREE, model, R, kind) {
+  // kind 'long' is a grown-up's long casual skirt, to the middle of the calf.
+  function addSkirt(THREE, model, R, kind, lift) {
     const P = R.B.Pelvis; const LT = R.B.LThigh; const LC = R.B.LCalf; const RT = R.B.RThigh;
     if (!P || !LT || !LC || !RT) return null;
     model.updateMatrixWorld(true);
     const hip = LT.o.getWorldPosition(new THREE.Vector3()); const knee = LC.o.getWorldPosition(new THREE.Vector3());
     const hipR = RT.o.getWorldPosition(new THREE.Vector3());
+    const foot = R.B.LFoot ? R.B.LFoot.o.getWorldPosition(new THREE.Vector3()) : null;
     const thigh = hip.y - knee.y; const half = Math.abs(hip.x - hipR.x) / 2;
-    const top = hip.y + thigh * 0.2; const hem = hip.y - thigh * 0.55;
-    const rTop = half + thigh * 0.2; const rHem = half + thigh * 0.4;
-    const geo = new THREE.CylinderGeometry(rTop, rHem, top - hem, 28, 1, true);
+    const long = kind === 'long';
+    const calf = foot ? knee.y - foot.y : thigh;
+    const top = hip.y + thigh * 0.2; const hem = long ? knee.y - calf * 0.62 : hip.y - thigh * 0.55;
+    const rTop = half + thigh * (long ? 0.24 : 0.2); const rHem = half + thigh * (long ? 0.5 : 0.4);
+    const geo = new THREE.CylinderGeometry(rTop, rHem, top - hem, 28, long ? 6 : 1, true);
     // A few soft folds round the hem.
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i += 1) {
-      const y = pos.getY(i); const a = Math.atan2(pos.getZ(i), pos.getX(i)); const f = 1 + (y < 0 ? Math.sin(a * 9) * 0.04 : 0);
+      const y = pos.getY(i); const a = Math.atan2(pos.getZ(i), pos.getX(i));
+      const f = 1 + (long ? Math.max(0, -y / (top - hem) + 0.2) * Math.sin(a * 11) * 0.05 : y < 0 ? Math.sin(a * 9) * 0.04 : 0);
       pos.setX(i, pos.getX(i) * f); pos.setZ(i, pos.getZ(i) * f * 0.86);
     }
     geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ map: skirtTexture(THREE, kind), roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
-    mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = API.kidLift;
+    const tex = skirtTexture(THREE, kind); if (long) tex.repeat.set(6, 3);
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    mat.emissive = new THREE.Color(0xffffff); mat.emissiveMap = mat.map; mat.emissiveIntensity = lift == null ? API.kidLift : lift;
     const mesh = new THREE.Mesh(geo, mat); mesh.name = 'skirt'; mesh.castShadow = true; mesh.frustumCulled = false;
     const mid = hip.clone().add(hipR).multiplyScalar(0.5);
     mesh.position.set(mid.x, (top + hem) / 2, mid.z - thigh * 0.04);
@@ -368,7 +407,7 @@
       const model = prepare(THREE, src, API.kidLift);
       const R = rig(THREE, model);
       const m = measure(THREE, model, R);
-      const skirt = look.skirt && how !== 'sit' ? addSkirt(THREE, model, R, look.skirt) : null;
+      const skirt = look.skirt && how !== 'sit' ? addSkirt(THREE, model, R, look.skirt, API.kidLift) : null;
       if (skirt) model.updateMatrixWorld(true);
       const fit = (o.height || 1.45) / (m.top - m.floor);
       const g = new THREE.Group(); const body = new THREE.Group(); body.add(model); g.add(body);

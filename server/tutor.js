@@ -69,6 +69,9 @@ const plain = (s) => String(s || '')
   .replace(/^\s*\d+\.\s*/gm, '')
   .replace(/\s+/g, ' ')
   .trim();
+// A board line is read, not spoken, so it keeps its arrows (plain() turns
+// them into ", so" for speech, which reads oddly on the board).
+const boardText = (s) => plain(String(s || '').replace(/\s*→\s*/g, ' \u0000 ')).replace(/\s*\u0000\s*/g, ' → ');
 const firstSentence = (s) => {
   const p = plain(s);
   const m = p.match(/^(.+?[.!?])(\s|$)/);
@@ -119,7 +122,7 @@ function normalizeLesson(raw, topic) {
   if (!raw || typeof raw !== 'object') return null;
   const beats = (Array.isArray(raw.beats) ? raw.beats : [])
     .map((b) => {
-      const beat = { say: clip(plain(b && b.say), 320), board: clip(plain(b && b.board), 80) };
+      const beat = { say: clip(plain(b && b.say), 320), board: clip(boardText(b && b.board), 80) };
       // A model the AI asked for is kept only if it is a real one and fits what this step says.
       const model = b && b.model ? Models.sanitize(b.model) : null;
       if (model && Models.relevant(model, `${beat.board} ${beat.say} ${topic.title || ''} ${topic.strand || ''}`)) beat.model = model;
@@ -236,7 +239,7 @@ function normalizeDemo(raw, topic, question) {
   const words = `${question} ${about}`;
   const steps = (Array.isArray(raw.steps) ? raw.steps : [])
     .map((b) => {
-      const st = { say: clip(plain(b && b.say), 320), board: clip(plain(b && b.board), 80) };
+      const st = { say: clip(plain(b && b.say), 320), board: clip(boardText(b && b.board), 80) };
       const model = b && b.model ? Models.sanitize(b.model) : null;
       if (model && Models.relevant(model, `${st.board} ${st.say} ${words}`)) st.model = model;
       return st;

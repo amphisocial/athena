@@ -112,6 +112,8 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('a plain-text reply still answers, with no steps', plainDemo && plainDemo.answer === 'Just words.' && plainDemo.steps.length === 0);
   ok('no AI -> null for a demonstration', (await tutor.demo(quad, 'why?', {})) === null);
   const big = tutor.normalizeDemo({ answer: 'x'.repeat(900), about: 'y'.repeat(200), steps: Array.from({ length: 9 }, (_, i) => ({ say: `Step number ${i} says this.`, board: 'b'.repeat(300) })) }, quad, 'q');
+  const arrow = tutor.normalizeDemo({ answer: 'The heart pumps.', about: 'heart', steps: [{ say: 'The left side squeezes → blood goes out.', board: 'left ventricle → aorta' }] }, quad, 'heart');
+  ok('a board line keeps its arrow, while the spoken line says it in words', arrow.steps[0].board === 'left ventricle → aorta' && arrow.steps[0].say.includes(', so '));
   ok('a demonstration is clipped: answer, title, at most 5 steps, short board lines', big.answer.length <= 320 && big.about.length <= 60 && big.steps.length <= 5 && big.steps.every((st) => st.board.length <= 80));
 
   console.log('\npages reference only elements that exist');
