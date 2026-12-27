@@ -201,6 +201,61 @@ Answer in at most 70 words, accurately, at their level, with a tiny example if i
 Return ONLY JSON: { "answer": "your spoken answer" }`;
 }
 
+// ---- a spoken question, answered with a short demonstration ---------------------
+// In the theater a student can ask the teacher anything in the subject, not only
+// today's topic. The answer comes as a few steps, each with a line for the
+// whiteboard and, where one fits, a 3D model, so the teacher can show it as well as say it.
+function buildDemoPrompt(topic, question, beatText) {
+  const subj = topic.subject ? Subjects.describe(topic.subject, topic.strand) : 'school';
+  return `You are Athena, a warm owl who teaches ${topic.grade ? `Grade ${topic.grade}` : 'middle or high school'} ${subj} in a 3D classroom with a big whiteboard and a 3D model beside it. You speak out loud: short sentences, no markdown, no emoji.
+
+Today's lesson: ${topic.title}${topic.strand ? ` (${topic.strand})` : ''}
+${beatText ? `You just said: "${clip(beatText, 400)}"\n` : ''}The student asks, out loud: "${clip(question, 300)}"
+
+If the question is about ${subj} or another school subject, answer it fully, even when it is not today's lesson: teach it, step by step, at their level, with real numbers. If it is not about school learning, or it is unsafe or personal, kindly say so in "answer" and give no steps.
+
+Return ONLY JSON, exactly this shape:
+{
+  "answer": "your first spoken words: the short answer in one or two sentences (max 40 words)",
+  "about": "the idea you are teaching, in 2 to 5 words",
+  "steps": [
+    { "say": "what you say out loud for this step (max 45 words)", "board": "what you write on the whiteboard: an equation, a worked line or one key phrase (max 60 characters)", "model": { "type": "..." } }
+  ]
+}
+Use 2 to 4 steps that show the idea, then one that sums it up. Use no steps only when you are not answering.
+
+${Models.PROMPT}`;
+}
+
+function normalizeDemo(raw, topic, question) {
+  if (!raw || typeof raw !== 'object') return null;
+  const answer = clip(plain(raw.answer), 320);
+  if (!answer) return null;
+  const about = clip(plain(raw.about), 60);
+  const words = `${question} ${about}`;
+  const steps = (Array.isArray(raw.steps) ? raw.steps : [])
+    .map((b) => {
+      const st = { say: clip(plain(b && b.say), 320), board: clip(plain(b && b.board), 80) };
+      const model = b && b.model ? Models.sanitize(b.model) : null;
+      if (model && Models.relevant(model, `${st.board} ${st.say} ${words}`)) st.model = model;
+      return st;
+    })
+    .filter((b) => b.say.length >= 8)
+    .slice(0, 5);
+  return { answer, about, steps };
+}
+
+async function demo(topic, question, { beat = '', lang = 'en', callAI } = {}) {
+  const q = clip(question, 300);
+  if (!q) throw new Error('Ask a question first.');
+  if (typeof callAI !== 'function') return null;
+  const reply = await callAI(buildDemoPrompt(topic, q, beat) + I18N.instruction(lang));
+  const parsed = safeJson(reply);
+  if (parsed) return normalizeDemo(parsed, topic, q);
+  const text = clip(plain(reply), 320);
+  return text ? { answer: text, about: '', steps: [] } : null;
+}
+
 // ---- cache + public API ------------------------------------------------------
 const I18N = require('./i18n');
 const cache = new Map(); // `${topicId}|${style}` (plus `|es` or `|fr`) -> lesson
@@ -253,6 +308,6 @@ async function ask(topic, question, { beat = '', lang = 'en', callAI } = {}) {
 }
 
 module.exports = {
-  explain, ask, visualFor, normalizeLesson, fallbackLesson, buildPrompt, buildAskPrompt, safeJson, cacheKey,
+  explain, ask, demo, visualFor, normalizeLesson, fallbackLesson, normalizeDemo, buildPrompt, buildAskPrompt, buildDemoPrompt, safeJson, cacheKey,
   _cache: cache
 };

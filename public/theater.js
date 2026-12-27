@@ -248,9 +248,9 @@
     for (let y = 150; y < BH; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(BW, y); g.stroke(); }
 
     // Header: topic on the left, where we are on the right.
-    const title = T.topic ? T.topic.title : 'Boardsy theater';
+    const title = T.answer && T.answer.about ? T.answer.about : T.topic ? T.topic.title : 'Boardsy theater';
     let where = '';
-    if (T.answer) where = 'Your question';
+    if (T.answer) where = T.answer.steps && T.answer.step >= 0 && T.answer.steps.length ? `Answer ${T.answer.step + 1} of ${T.answer.steps.length}` : 'Your question';
     else if (T.lesson) where = T.step < 0 ? 'Let\'s start' : T.step < nBeats() ? `Step ${T.step + 1} of ${nBeats()}` : 'Quick check';
     g.textBaseline = 'middle';
     g.font = '700 46px Inter, system-ui, sans-serif';
@@ -271,8 +271,16 @@
     else if (T.error) fitText(g, T.error, body, { max: 70, color: '#b91c1c', weight: 600 });
     else if (!L) fitText(g, `Pick a topic, and ${teacherName()} will explain it here.`, body, { max: 90, color: '#475569', weight: 700 });
     else if (T.answer) {
-      const y = fitText(g, `You asked: ${T.answer.q}`, { x: body.x, y: body.y, w: body.w, h: 170 }, { max: 58, min: 34, color: '#6d28d9', align: 'left', valign: 'top' });
-      fitText(g, T.answer.a || 'Athena is thinking…', { x: body.x, y: y + 10, w: body.w, h: BH - y - 70 }, { max: 72, min: 32, weight: 600, align: 'left', valign: 'top', color: T.answer.a ? '#0f1e35' : '#64748b' });
+      const A = T.answer; const st = A.steps && A.step >= 0 ? A.steps[A.step] : null;
+      const asked = `${A.from ? `${A.from} asked` : 'You asked'}: ${A.q}`;
+      if (st) {
+        // A step of the demonstration: the question small, the board line big.
+        fitText(g, asked, { x: body.x, y: body.y, w: body.w, h: 90 }, { max: 44, min: 28, color: '#6d28d9', align: 'left', valign: 'top' });
+        fitText(g, st.board || st.say || '', { x: body.x, y: body.y + 110, w: body.w, h: body.h - 110 }, { max: 150, min: 44, weight: 800 });
+      } else {
+        const y = fitText(g, asked, { x: body.x, y: body.y, w: body.w, h: 170 }, { max: 58, min: 34, color: '#6d28d9', align: 'left', valign: 'top' });
+        fitText(g, A.a || `${teacherName()} is thinking…`, { x: body.x, y: y + 10, w: body.w, h: BH - y - 70 }, { max: 72, min: 32, weight: 600, align: 'left', valign: 'top', color: A.a ? '#0f1e35' : '#64748b' });
+      }
     } else if (T.step < 0) {
       const sub = [T.topic && T.topic.grade ? `Grade ${T.topic.grade}` : '', T.topic && T.topic.strand].filter(Boolean).join(' · ');
       if (sub) fitText(g, sub, { x: body.x, y: body.y, w: body.w, h: 80 }, { max: 46, min: 30, weight: 600, color: '#64748b' });
@@ -323,7 +331,7 @@
     ['#prevBtn', '#playBtn', '#nextBtn'].forEach((s) => { $(s).hidden = student; });
     $('#followNote').hidden = !student;
     $('#prevBtn').disabled = !has || (T.step <= -1 && !T.answer);
-    $('#nextBtn').disabled = !has || atEnd();
+    $('#nextBtn').disabled = !has || (atEnd() && !T.answer);
     $('#playBtn').disabled = !has;
     $('#playBtn').textContent = T.playing ? '⏸' : '▶';
     $('#playBtn').setAttribute('aria-label', T.playing ? 'Pause' : 'Play');
@@ -335,8 +343,10 @@
     $('#newTopicBtn').hidden = Boolean(live);
     $('#endNote').textContent = student ? "That's the lesson! Your teacher may start another." : "That's the lesson!";
     $('#askBtn').disabled = !T.topic;
-    $('#askBtn').textContent = '✋ Ask';
+    $('#askBtn').textContent = T.answer && T.answer.done && !T.answer.failed ? '🎤 Ask more' : '🎤 Ask';
+    $('#askBtn').classList.toggle('is-followup', Boolean(T.answer && T.answer.done && !T.answer.failed));
     $('#askAthena').textContent = `Ask ${teacherName()}`;
+    const toAI = $('#askToAI'); if (toAI) toAI.textContent = `${teacherName()} (AI)`;
     const a = avInfo();
     $('#avatarBtn').hidden = !AV;
     $('#avatarBtn').innerHTML = `<span aria-hidden="true">${a.emoji}</span><span class="th-wide"> Teacher</span>`;
@@ -423,7 +433,11 @@
   // Next: at the quick check it shows the answer, so the lesson never sits stuck.
   function next() {
     if (!T.lesson) return;
-    if (T.answer) { T.answer = null; go(T.step); return; }
+    if (T.answer) {
+      const A = T.answer;
+      if (A.a && !A.done && A.step + 1 < ansSteps().length) { playAnswer(A.step + 1); return; }
+      T.answer = null; go(T.step); return;
+    }
     if (atCheck() && !T.reveal) { reveal(); return; }
     if (!atEnd()) go(T.step + 1);
   }
@@ -501,25 +515,86 @@
   }
 
   // ---- asking ------------------------------------------------------------------------
-  async function askAthena(q) {
+  // A student asks out loud (or types). The stage teacher answers, then shows it:
+  // a few steps on the whiteboard, each with the 3D model when one fits. Questions
+  // can go beyond today's topic, as long as they are about school learning.
+  // In a live class the host's answers play for the whole class.
+  const ansSteps = () => (T.answer && Array.isArray(T.answer.steps) ? T.answer.steps : []);
+  function playAnswer(from) {
+    const A = T.answer; if (!A || !A.a) return;
+    const seq0 = speakSeq + 1;
+    const run = (i) => {
+      if (T.answer !== A) return;
+      A.step = i;
+      drawBoard(); paintControls(); capForAnswer();
+      const n = ansSteps().length;
+      const line = i < 0 ? A.a : (ansSteps()[i] && ansSteps()[i].say) || '';
+      say(line, (seq) => {
+        if (T.answer !== A || seq < seq0) return;
+        if (i + 1 < n) setTimeout(() => { if (T.answer === A && seq === speakSeq) run(i + 1); }, 500);
+        else answerDone(A);
+      });
+    };
+    run(from == null ? -1 : from);
+  }
+  function capForAnswer() {
+    const A = T.answer; if (!A) return;
+    const n = ansSteps().length;
+    const line = !A.a ? 'Let me think…' : A.step < 0 ? esc(A.a) : esc((ansSteps()[A.step] || {}).say || '');
+    const who = A.from ? `${esc(A.from)} asked` : 'You asked';
+    const where = A.a && n && A.step >= 0 ? ` <span class="th-q" style="display:inline;margin:0">(${A.step + 1} of ${n})</span>` : '';
+    setCap(`<span class="th-q">${who}: ${esc(A.q)}</span>${line}${where}`);
+  }
+  function answerDone(A) {
+    if (T.answer !== A) return;
+    A.done = true;
+    paintControls();
+    const back = isStudent() ? '' : ' Press ▶ to go back to the lesson.';
+    setCap(`<span class="th-q">${A.from ? `${esc(A.from)} asked` : 'You asked'}: ${esc(A.q)}</span>Ask me another question about it, or anything else in ${esc(subjectWord())}.${back}`);
+    // Keep the conversation going: listen for the next question.
+    if (A.mine && talk.keep && talk.voice && !isHost()) setTimeout(() => { if (T.answer === A && !talk.open) openTalk(true); }, 700);
+  }
+  function subjectWord() {
+    const t = T.topic || {};
+    const S = window.BoardsySubjects;
+    return (S && t.subject ? S.label(t.subject) : 'this subject').toLowerCase();
+  }
+  async function askAthena(q, from) {
     if (!T.topic) return;
     const wasPlaying = T.playing;
     T.playing = false; hush();
-    T.answer = { q, a: null };
-    drawBoard(); paintControls();
-    setCap(`<span class="th-q">You asked: ${esc(q)}</span>Let me think…`);
+    const A = { q, a: null, steps: [], step: -1, mine: !from, from: from || '' };
+    T.answer = A;
+    drawBoard(); paintControls(); capForAnswer();
     if (wasPlaying) share();
     try {
       const beat = T.step >= 0 && T.step < nBeats() ? T.lesson.beats[T.step].say : '';
-      const d = await postJson('/api/tutor/ask', { topicId: T.topic.id, question: q, beat });
-      T.answer.a = d.answer;
-      setCap(`<span class="th-q">You asked: ${esc(q)}</span>${esc(d.answer)} <span class="th-q" style="display:inline;margin:0">Press ▶ to go on.</span>`);
-      say(d.answer);
+      const d = await postJson('/api/tutor/ask', { topicId: T.topic.id, question: q, beat, demo: true });
+      if (T.answer !== A) return;
+      A.a = d.answer || ''; A.about = d.about || ''; A.steps = Array.isArray(d.steps) ? d.steps : [];
+      // The whole class sees and hears the answer.
+      if (isHost()) send({ type: 'answer', q, a: A.a, about: A.about, steps: A.steps, from: A.from });
+      playAnswer(-1);
     } catch (e) {
-      T.answer.a = e.message;
-      setCap(`<span class="th-q">You asked: ${esc(q)}</span>${esc(e.message)}`);
+      if (T.answer !== A) return;
+      A.a = e.message; A.done = true; A.failed = true;
+      drawBoard(); capForAnswer(); paintControls();
     }
-    drawBoard(); paintControls();
+  }
+  // An answer the host's teacher gave, played on a student's device.
+  function showSharedAnswer(m) {
+    if (!T.topic) return;
+    T.playing = false; hush();
+    T.answer = { q: String(m.q || ''), a: String(m.a || ''), about: String(m.about || ''), steps: Array.isArray(m.steps) ? m.steps.slice(0, 5) : [], step: -1, from: m.from ? String(m.from) : 'A classmate', shared: true };
+    playAnswer(-1);
+  }
+  // The real teacher's own words to a student (or the class), spoken by the stage teacher.
+  function showReply(m) {
+    const text = String(m.text || '').slice(0, 400);
+    if (!text) return;
+    toast(`Your teacher: ${text}`, 8000);
+    setCap(`<span class="th-q">Your teacher says</span>${esc(text)}`);
+    say(text, () => { if (talk.keep && talk.voice) setTimeout(() => { if (!talk.open) openTalk(true); }, 600); });
   }
 
   // ---- 3D -------------------------------------------------------------------------------
@@ -1046,7 +1121,7 @@
     $('#liveRoster').innerHTML = (live.roster || []).map((s) => `<li>${esc(s.name)} <button type="button" data-kick="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">✕</button></li>`).join('')
       || '<li class="th-small" style="background:none">Nobody yet. Share the code or the QR.</li>';
     $('#handsHead').hidden = !(live.hands && live.hands.length);
-    $('#liveHands').innerHTML = (live.hands || []).slice(-8).reverse().map((h, i) => `<li><b>${esc(h.name)}</b>${esc(h.text || 'raised a hand')}${h.text ? ` <br><button type="button" data-askhand="${(live.hands.length - 1) - i}">Ask Athena this</button>` : ''}</li>`).join('');
+    $('#liveHands').innerHTML = (live.hands || []).slice(-8).reverse().map((h, i) => `<li><b>${esc(h.name)}</b>${esc(h.text || 'raised a hand')}${h.text ? ` <br><button type="button" data-askhand="${(live.hands.length - 1) - i}">${esc(teacherName())} answers on the board</button> <button type="button" data-replyhand="${(live.hands.length - 1) - i}">🎤 Answer myself</button>` : ''}</li>`).join('');
   }
 
   let retry = 0;
@@ -1082,6 +1157,8 @@
       } else if (m.type === 'hand') {
         live.hands.push({ id: m.id, name: m.name, text: m.text });
         toast(m.text ? `✋ ${m.name}: ${m.text}` : `✋ ${m.name} raised a hand`, 6000);
+        // A question for the teacher is read out on the teacher's device when the stage is quiet.
+        if (m.text && !T.playing && !talk.open && !T.answer) say(`${m.name} asks: ${m.text}`);
         paintLive();
       } else if (m.type === 'react') {
         if (scene3d) scene3d.floatEmoji(m.emoji, m.seat);
@@ -1143,6 +1220,8 @@
       else if (m.type === 'presence') { if (live) { live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; paintLive(); if (m.host === false) setCap('Your teacher stepped away. Stay in your seat.'); } }
       else if (m.type === 'react') { if (scene3d) scene3d.floatEmoji(m.emoji, m.seat); }
       else if (m.type === 'hand:sent') toast('Sent to your teacher.');
+      else if (m.type === 'answer') showSharedAnswer(m);
+      else if (m.type === 'reply') showReply(m);
       else if (m.type === 'ended' || m.type === 'kicked') {
         live = null; T.playing = false; hush();
         if (classAv) { classAv = null; applyAvatar(); }
@@ -1181,11 +1260,69 @@
     }
     if (beat !== T.step) T.pick = null;
     T.step = beat; T.reveal = Boolean(st.reveal); T.playing = Boolean(st.playing);
-    if (moved || first) { T.answer = null; drawBoard(); capForStep(); }
+    if (moved || first || (started && T.answer)) { T.answer = null; drawBoard(); capForStep(); }
     paintControls();
     if (T.reveal && moved) say(revealText());
     else if (T.playing && (moved || started)) say(textFor(T.step));
     else if (!T.playing && moved) hush();
+  }
+
+  // ---- talking to the teacher -------------------------------------------------------------
+  // The microphone turns speech into text in the browser (voice-in.js); the text is
+  // asked like a typed question. With "Keep talking" on, the teacher listens again
+  // after each answer, so it feels like a conversation.
+  const Voice = window.BoardsyVoice || { supported: false, listen: () => ({ stop() {} }) };
+  const TALK_KEY = 'boardsy.keepTalking';
+  const talk = { open: false, mic: null, voice: false, to: 'athena', reply: null, keep: (() => { try { return localStorage.getItem(TALK_KEY) !== '0'; } catch (_) { return true; } })() };
+  function setAskTo(to) {
+    talk.to = to === 'teacher' && isStudent() ? 'teacher' : 'athena';
+    document.querySelectorAll('#askTo [data-to]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.to === talk.to)));
+    $('#askAthena').hidden = talk.to !== 'athena';
+    $('#askTeacher').hidden = talk.to !== 'teacher';
+  }
+  // reply: { id, name } when the host answers one student out loud.
+  function openTalk(listenNow, reply) {
+    if (!T.topic) return;
+    talk.reply = reply || null;
+    $('#askInput').value = '';
+    $('#askTo').hidden = !isStudent() || Boolean(talk.reply);
+    setAskTo(isStudent() ? talk.to : 'athena');
+    $('#keepTalking').checked = talk.keep;
+    $('#keepTalking').parentElement.hidden = Boolean(talk.reply);
+    $('#askTitle').textContent = talk.reply ? `Answer ${talk.reply.name}` : `Talk to ${isStudent() ? 'your teacher' : teacherName()}`;
+    $('#askNote').textContent = talk.reply ? 'Say your answer. It goes to them as text, and the stage teacher reads it out.' : `Ask anything about ${subjectWord()}, even if it isn't today's topic.`;
+    if (talk.reply) { $('#askAthena').hidden = true; $('#askTeacher').hidden = false; $('#askTeacher').textContent = `Send to ${talk.reply.name}`; }
+    else $('#askTeacher').textContent = 'Send to my teacher';
+    $('#micBtn').disabled = !Voice.supported;
+    $('#micState').textContent = Voice.supported ? 'Tap the microphone and ask out loud.' : "This browser can't listen. Type your question.";
+    openSheet('#askSheet'); talk.open = true;
+    if (listenNow && Voice.supported) startListening(true);
+    else setTimeout(() => $('#askInput').focus(), 50);
+  }
+  function startListening(auto) {
+    if (talk.mic || !Voice.supported) return;
+    hush();   // the teacher stops talking while you speak
+    $('#micBtn').setAttribute('aria-pressed', 'true'); $('#micBtn').setAttribute('aria-label', 'Stop listening');
+    $('#micState').textContent = 'Listening…';
+    talk.mic = Voice.listen({
+      onText: (t) => { $('#askInput').value = t; $('#micState').textContent = t ? `“${t}”` : 'Listening…'; },
+      onError: (msg) => { $('#micState').textContent = auto && /hear/i.test(msg) ? 'Tap the microphone and ask out loud.' : msg; },
+      onEnd: (t) => {
+        talk.mic = null;
+        $('#micBtn').setAttribute('aria-pressed', 'false'); $('#micBtn').setAttribute('aria-label', 'Talk');
+        if (t && talk.open) { talk.voice = true; submitQuestion(t, talk.reply ? 'teacher' : talk.to); }
+      }
+    });
+  }
+  function stopListening() { if (talk.mic) talk.mic.stop(); }
+  function submitQuestion(q, to) {
+    if (!q) return;
+    const reply = talk.reply;
+    talk.open = false;
+    closeSheet('#askSheet');
+    if (reply) { send({ type: 'reply', to: reply.id, text: q }); toast(`Sent to ${reply.name}.`); return; }
+    if (to === 'teacher' && isStudent()) { send({ type: 'hand', text: q }); setCap(`<span class="th-q">You asked your teacher</span>${esc(q)}`); return; }
+    askAthena(q);
   }
 
   // ---- sheets ---------------------------------------------------------------------------
@@ -1281,7 +1418,10 @@
     $('#avatarList').addEventListener('click', (e) => { const b = e.target.closest('[data-avatar]'); if (b) chooseAvatar(b.dataset.avatar, true); });
     $('#accentSel').addEventListener('change', () => { mine.accent = $('#accentSel').value; saveAvatar(); applyAvatar(); hello(); });
     $('#hearBtn').addEventListener('click', hello);
-    $('#prevBtn').addEventListener('click', () => { if (T.answer) { T.answer = null; go(T.step); } else go(T.step - 1); });
+    $('#prevBtn').addEventListener('click', () => {
+      if (T.answer) { if (T.answer.a && T.answer.step >= 0) playAnswer(T.answer.step - 1); else { T.answer = null; go(T.step); } }
+      else go(T.step - 1);
+    });
     $('#revealBtn').addEventListener('click', reveal);
     $('#muteBtn').addEventListener('click', () => { Owl.setMuted(!Owl.isMuted()); paintControls(); });
     $('#drawBtn').addEventListener('click', () => {
@@ -1293,15 +1433,16 @@
       paintControls();
     });
     $('#clearBtn').addEventListener('click', clearBoard);
-    $('#askBtn').addEventListener('click', () => { $('#askInput').value = ''; openSheet('#askSheet'); setTimeout(() => $('#askInput').focus(), 50); });
+    $('#askBtn').addEventListener('click', () => openTalk(Voice.supported));
+    $('#micBtn').addEventListener('click', () => { if (talk.mic) stopListening(); else startListening(false); });
+    $('#askTo').addEventListener('click', (e) => { const b = e.target.closest('[data-to]'); if (b) setAskTo(b.dataset.to); });
+    $('#keepTalking').addEventListener('change', () => { talk.keep = $('#keepTalking').checked; try { localStorage.setItem(TALK_KEY, talk.keep ? '1' : '0'); } catch (_) {} });
+    $('#askSheet').addEventListener('close', () => { talk.open = false; stopListening(); });
     $('#askForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const q = $('#askInput').value.trim();
-      if (!q) return;
-      closeSheet('#askSheet');
-      const to = e.submitter && e.submitter.value;
-      if (to === 'teacher') send({ type: 'hand', text: q });
-      else askAthena(q);
+      const v = e.submitter && e.submitter.value;
+      const to = v === 'teacher' ? 'teacher' : v === 'athena' ? 'athena' : talk.to;
+      submitQuestion($('#askInput').value.trim(), to);
     });
     $('#topicsBtn').addEventListener('click', openTopicsFresh);
     $('#gradeSel').addEventListener('change', () => { pickGrade = Number($('#gradeSel').value); openTopics(); });
@@ -1317,9 +1458,11 @@
     });
     $('#liveRoster').addEventListener('click', (e) => { const b = e.target.closest('[data-kick]'); if (b) send({ type: 'kick', id: b.dataset.kick }); });
     $('#liveHands').addEventListener('click', (e) => {
+      const r = e.target.closest('[data-replyhand]');
+      if (r && live) { const h = live.hands[Number(r.dataset.replyhand)]; if (h) { closeSheet('#liveSheet'); openTalk(Voice.supported, { id: h.id, name: h.name }); } return; }
       const b = e.target.closest('[data-askhand]'); if (!b || !live) return;
       const h = live.hands[Number(b.dataset.askhand)]; if (!h || !h.text) return;
-      closeSheet('#liveSheet'); askAthena(h.text);
+      closeSheet('#liveSheet'); askAthena(h.text, h.name || 'A classmate');
     });
     $('#joinForm').addEventListener('submit', (e) => {
       e.preventDefault();

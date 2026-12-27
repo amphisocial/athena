@@ -376,6 +376,30 @@
     }
   }
 
+  // Ask out loud: the browser turns speech into text, which is asked like a typed question.
+  let mic = null;
+  function wireMic() {
+    const V = window.BoardsyVoice;
+    const btn = $('#micBtn');
+    if (!btn || !V || !V.supported) return;
+    btn.hidden = false;
+    const done = () => { mic = null; btn.setAttribute('aria-pressed', 'false'); btn.classList.remove('is-on'); $('#askInput').placeholder = 'Ask Athena about this…'; };
+    btn.addEventListener('click', () => {
+      if (mic) { mic.stop(); return; }
+      Owl.stop();
+      btn.setAttribute('aria-pressed', 'true'); btn.classList.add('is-on');
+      $('#askInput').value = ''; $('#askInput').placeholder = 'Listening…';
+      mic = V.listen({
+        onText: (t) => { $('#askInput').value = t; },
+        onError: (msg) => { setSay(esc(msg)); },
+        onEnd: (t) => {
+          done();
+          if (t) { $('#askInput').value = t; $('#askForm').requestSubmit ? $('#askForm').requestSubmit() : onAsk(new Event('submit')); }
+        }
+      });
+    });
+  }
+
   // ======================= wiring =======================
   function wire() {
     Owl.mountAll();
@@ -383,6 +407,7 @@
     $('#prevBtn').addEventListener('click', onPrev);
     $('#lostBtn').addEventListener('click', onLost);
     $('#askForm').addEventListener('submit', onAsk);
+    wireMic();
     $('#backBtn').addEventListener('click', () => { Owl.stop(); if (present) { history.back(); return; } history.pushState({}, '', '/learn'); loadHome(); });
     $('#homeBtn').addEventListener('click', () => { Owl.stop(); history.pushState({}, '', '/learn'); loadHome(); });
     $('#gradeChip').addEventListener('click', () => { renderGradeGrid(); $('#gradeDialog').showModal(); });

@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=zoom1" />
-  <script src="/i18n.js?v=ap1"></script>
+  <link rel="stylesheet" href="/theater.css?v=talk1" />
+  <script src="/i18n.js?v=talk1"></script>
 </head>
 <body data-page="theater">
   <div class="th-app" id="app">
@@ -68,7 +68,7 @@
         <span class="th-follow" id="followNote" hidden>Your teacher is leading</span>
         <button type="button" class="th-btn th-reveal" id="revealBtn" hidden>Show answer</button>
         <span class="th-sep"></span>
-        <button type="button" class="th-btn" id="askBtn">✋ Ask</button>
+        <button type="button" class="th-btn th-ask" id="askBtn">🎤 Ask</button>
         <button type="button" class="th-btn" id="drawBtn" aria-pressed="false">✏️ Draw</button>
         <button type="button" class="th-btn" id="clearBtn" hidden>Clear</button>
         <button type="button" class="th-btn" id="muteBtn" aria-pressed="false" aria-label="Sound on">🔊</button>
@@ -78,15 +78,26 @@
     <div class="th-toast" id="toast" role="status" hidden></div>
   </div>
 
-  <!-- Ask Athena (and, in a live class, the teacher) -->
+  <!-- Talk to the teacher: out loud with the microphone, or typed. The stage teacher
+       (AI) answers on the board and the 3D model; in a live class, the real teacher can too. -->
   <dialog class="th-sheet" id="askSheet" aria-labelledby="askTitle">
     <form id="askForm" method="dialog">
-      <div class="th-sheet-head"><h2 id="askTitle">Ask a question</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
-      <textarea id="askInput" rows="3" maxlength="300" placeholder="What would you like to know?"></textarea>
+      <div class="th-sheet-head"><h2 id="askTitle">Talk to your teacher</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+      <div class="th-seg th-askto" id="askTo" role="radiogroup" aria-label="Who to ask" hidden>
+        <button type="button" role="radio" data-to="athena" aria-checked="true" id="askToAI">Athena (AI)</button>
+        <button type="button" role="radio" data-to="teacher" aria-checked="false">My teacher</button>
+      </div>
+      <div class="th-talk">
+        <button type="button" class="th-mic" id="micBtn" aria-pressed="false" aria-label="Talk"><span aria-hidden="true">🎤</span></button>
+        <p class="th-mic-state" id="micState" aria-live="polite">Tap the microphone and ask out loud.</p>
+      </div>
+      <textarea id="askInput" rows="2" maxlength="300" placeholder="Or type your question"></textarea>
       <div class="th-row">
         <button type="submit" class="th-main" id="askAthena" value="athena">Ask Athena</button>
         <button type="submit" class="th-ghost" id="askTeacher" value="teacher" hidden>Send to my teacher</button>
       </div>
+      <label class="th-check"><input type="checkbox" id="keepTalking" checked /> Keep talking: listen again after each answer</label>
+      <p class="th-small" id="askNote">Ask anything about this subject, even if it isn't today's topic.</p>
     </form>
   </dialog>
 
@@ -160,10 +171,11 @@
   <script src="/vendor/meshopt_decoder.r128.js"></script>
   <script src="/vendor/SkeletonUtils.r128.js"></script>
   <script src="/people3d.js?v=p3"></script>
+  <script src="/voice-in.js?v=talk1"></script>
   <script src="/zoom3d.js?v=z1"></script>
   <script src="/organs3d.js?v=o1"></script>
   <script src="/subjects.js?v=ap1"></script>
-  <script src="/theater-models.js?v=ap1"></script>
-  <script src="/theater.js?v=look1"></script>
+  <script src="/theater-models.js?v=talk1"></script>
+  <script src="/theater.js?v=talk1"></script>
 </body>
 </html>

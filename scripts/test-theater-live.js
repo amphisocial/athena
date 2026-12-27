@@ -100,6 +100,26 @@ server.listen(0, async () => {
     await wait(100);
     ok('reactions reach everyone, only from the set list', maya.msgs.filter((m) => m.type === 'react').length === 1 && host.last('react').emoji === '👏');
 
+    // Talking back: the teacher's spoken reply goes to the student who asked, as clean text.
+    host.send({ type: 'reply', to: hands[0].id, text: 'Because a is negative\u0000 <b>so</b> it opens down.' });
+    await wait(100);
+    ok("the teacher's reply reaches only the student who asked, cleaned", maya.last('reply') && maya.last('reply').text === 'Because a is negative b so /b it opens down.' && !leo.msgs.some((m) => m.type === 'reply'));
+    await wait(1050);
+    host.send({ type: 'reply', to: 'all', text: 'x'.repeat(900) });
+    await wait(100);
+    ok('a reply to the whole class reaches everyone, clipped', leo.last('reply') && leo.last('reply').text.length === 400);
+    await wait(1050);
+    host.send({ type: 'answer', q: 'How does the heart pump?', a: 'It is a pump with four rooms.', about: 'The heart', from: 'Maya b',
+      steps: [{ say: 'Blood comes into the right atrium.', board: 'Right atrium', model: { type: 'organ', organ: 'heart' } }, { say: '', board: 'empty' }, { say: 'Big model.', model: { type: 'x', junk: 'y'.repeat(3000) } }] });
+    await wait(100);
+    const an = leo.last('answer');
+    ok("the stage teacher's answer plays for every student, with its steps and models", an && an.q === 'How does the heart pump?' && an.steps.length === 2 && an.steps[0].model.organ === 'heart' && !an.steps[1].model);
+    ok("a classmate's question is shown without their name", an && an.from === 'A classmate' && !JSON.stringify(leo.msgs).includes('Maya'));
+    leo.send({ type: 'answer', q: 'fake', a: 'fake' });
+    leo.send({ type: 'reply', to: 'all', text: 'fake' });
+    await wait(100);
+    ok('students cannot send answers or replies', !maya.msgs.some((m) => (m.type === 'answer' || m.type === 'reply') && /fake/.test(JSON.stringify(m))));
+
     // The host reloads: the token brings them back to the same room.
     host.ws.close();
     await wait(100);

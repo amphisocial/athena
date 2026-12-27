@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/learn.css?v=learn3" />
-  <script src="/i18n.js?v=ap1"></script>
+  <link rel="stylesheet" href="/learn.css?v=talk1" />
+  <script src="/i18n.js?v=talk1"></script>
 </head>
 <body data-page="learn">
   <div class="lx-app" id="app">
@@ -123,6 +123,9 @@
           <button class="lx-lost" id="lostBtn" type="button">I'm lost</button>
           <form class="lx-ask" id="askForm" autocomplete="off">
             <input id="askInput" type="text" maxlength="300" placeholder="Ask Athena about this…" aria-label="Ask Athena a question about this topic" />
+            <button class="lx-icon lx-mic" id="micBtn" type="button" aria-label="Ask out loud" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
             <button class="lx-icon lx-send" type="submit" aria-label="Ask">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-6z"/></svg>
             </button>
@@ -142,7 +145,8 @@
   <script src="/learn-avatar.js?v=lang1"></script>
   <script src="/learn-viz.js?v=learn1"></script>
   <script src="/subjects.js?v=ap1"></script>
-  <script src="/learn.js?v=ap1"></script>
+  <script src="/voice-in.js?v=talk1"></script>
+  <script src="/learn.js?v=talk1"></script>
   <script src="/theater-link.js?v=theater1" defer></script>
 </body>
 </html>
