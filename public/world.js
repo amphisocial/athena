@@ -262,47 +262,118 @@
   }
   const subjectLabel = (id) => (SUBJECTS.find((s) => s.id === id) || { label: id }).label;
 
+  // Shared scenery (decor3d.js): tiles, plants, bubbles. A flat hall if it isn't loaded.
+  const DECOR = window.BoardsyDecor || null;
+  const TILES = DECOR ? DECOR.tiles(THREE) : null;
+  const SKY = DECOR ? DECOR.sky(THREE, '#79c2f2', '#eaf6ff') : null;
   function build(p) {
     const s = new THREE.Scene();
-    s.background = new THREE.Color(0xbfd7f5);
-    s.fog = new THREE.Fog(0xbfd7f5, 18, 60);
-    s.add(new THREE.HemisphereLight(0xffffff, 0x9aa7bd, 0.85));
-    const sun = new THREE.DirectionalLight(0xffffff, 0.55);
-    sun.position.set(2, 8, 3);
+    const ticks = [];
+    s.background = SKY || new THREE.Color(0xbfd7f5);
+    s.fog = new THREE.Fog(0xdcefff, 20, 62);
+    s.add(new THREE.HemisphereLight(0xffffff, 0xb9a7d6, 0.9));
+    const sun = new THREE.DirectionalLight(0xfff4dc, 0.6);
+    sun.position.set(2, 10, 3);
     s.add(sun);
 
     const perSide = Math.max(1, Math.ceil(p.doors.length / 2));
     const length = 5 + perSide * GAP + 3;
-    const wallMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-    const trimMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0xfff8ec });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 
-    const floorTex = FLOOR.clone(); floorTex.needsUpdate = true;
-    floorTex.repeat.set(W / 1.5, length / 1.5);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, length), new THREE.MeshLambertMaterial({ map: floorTex }));
+    // A glossy floor of bright, mixed tiles.
+    const floorTex = (TILES || FLOOR).clone(); floorTex.needsUpdate = true;
+    floorTex.repeat.set(W / (TILES ? 4 : 1.5), length / (TILES ? 4 : 1.5));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, length), new THREE.MeshPhongMaterial({ map: floorTex, specular: 0x666666, shininess: 70 }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, length / 2);
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, length), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 3.4, length / 2);
-    s.add(floor, ceil);
-    for (let z = 3; z < length; z += 4) {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 0.4), new THREE.MeshBasicMaterial({ color: 0xfffbea }));
-      lamp.position.set(0, 3.37, z); s.add(lamp);
+    s.add(floor);
+
+    // A glass roof on white arches, with the sky above.
+    const vault = new THREE.Mesh(new THREE.CylinderGeometry(W / 2, W / 2, length, 28, 1, true, Math.PI / 2, Math.PI),
+      new THREE.MeshPhongMaterial({ color: 0xcfeaff, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+    vault.rotation.x = Math.PI / 2; vault.position.set(0, 3.4, length / 2); vault.scale.set(1, 1, 0.85);
+    s.add(vault);
+    const archMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    for (let z = 0.6; z < length; z += 2.2) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(W / 2, 0.07, 8, 28, Math.PI), archMat);
+      arch.position.set(0, 3.4, z); arch.scale.set(1, 0.85, 1); s.add(arch);
     }
+    [-1, 1].forEach((side) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, length), archMat);
+      rail.position.set(side * 1.55, 3.4 + 2.2, length / 2); s.add(rail);
+    });
+    // Warm glowing lamps hanging from the arches.
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.25, depthWrite: false });
+    for (let z = 4; z < length - 1; z += 6.6) {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.3, 4), new THREE.MeshBasicMaterial({ color: 0x475569 }));
+      cord.position.set(0, 5.35, z);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), lampMat); bulb.position.set(0, 4.55, z);
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), haloMat); halo.position.copy(bulb.position);
+      s.add(cord, bulb, halo);
+    }
+
     [-1, 1].forEach((side) => {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(length, 3.4), wallMat);
       wall.rotation.y = -side * Math.PI / 2; wall.position.set(side * W / 2, 1.7, length / 2);
+      // A soft coloured band low on the wall, with a white rail.
+      const band = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.95), new THREE.MeshLambertMaterial({ color: side < 0 ? 0xbfeee6 : 0xe4dcff }));
+      band.rotation.y = -side * Math.PI / 2; band.position.set(side * (W / 2 - 0.005), 0.475, length / 2);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, length), trimMat);
+      rail.position.set(side * (W / 2 - 0.03), 0.96, length / 2);
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, length), trimMat);
       base.position.set(side * (W / 2 - 0.02), 0.09, length / 2);
-      s.add(wall, base);
+      s.add(wall, band, rail, base);
     });
-    // The far wall carries the hallway's name.
-    const end = new THREE.Mesh(new THREE.PlaneGeometry(W, 3.4), new THREE.MeshLambertMaterial({ color: 0xe0e7ff }));
+    // The far wall carries the hallway's name, under an arch of ivy.
+    const end = new THREE.Mesh(new THREE.PlaneGeometry(W, 3.4), new THREE.MeshLambertMaterial({ color: 0xfde7c8 }));
     end.rotation.y = Math.PI; end.position.set(0, 1.7, length);
-    const endSign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.65), new THREE.MeshBasicMaterial({ map: sign([p.title, p.sub], { w: 768, h: 288, bg: '#1e3a8a', fg: '#ffffff', sub: '#c7d2fe', size: 84 }) }));
+    const endSign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.65), new THREE.MeshBasicMaterial({ map: sign([p.title, p.sub], { w: 768, h: 288, bg: '#6d28d9', fg: '#ffffff', sub: '#ddd6fe', size: 84 }) }));
     endSign.rotation.y = Math.PI; endSign.position.set(0, 2.1, length - 0.02);
     // The wall behind the start, with the way back.
     const startWall = new THREE.Mesh(new THREE.PlaneGeometry(W, 3.4), wallMat);
     startWall.position.set(0, 1.7, 0);
     s.add(end, endSign, startWall);
+
+    if (DECOR) {
+      // White pillars between the doors, ivy along the tops of the walls, potted plants,
+      // and school things floating in bubbles: books, rockets, bulbs, atoms, globes.
+      const pillars = [];
+      for (let z = 5 + GAP / 2; z < length - 1; z += GAP) pillars.push(z);
+      pillars.unshift(2.6);
+      const strands = [];
+      pillars.forEach((z, i) => {
+        [-1, 1].forEach((side) => {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.34, 3.4, 0.4), trimMat);
+          col.position.set(side * (W / 2 - 0.13), 1.7, z); s.add(col);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.52), trimMat);
+          cap.position.set(side * (W / 2 - 0.15), 3.33, z); s.add(cap);
+          if ((i + (side > 0 ? 1 : 0)) % 2 === 0) {
+            const pl = DECOR.plant(THREE, i * 2 + (side > 0 ? 1 : 0));
+            pl.position.set(side * (W / 2 - 0.5), 0, z); s.add(pl);
+          }
+          for (let k = 0; k < 3; k += 1) strands.push({ x: side * (W / 2 - 0.12), y: 3.45, z: z - 0.25 + k * 0.25, len: 0.5 + ((i * 3 + k) % 4) * 0.28, az: 0.4 });
+        });
+      });
+      for (let z = 1.2; z < length; z += 1.1) [-1, 1].forEach((side) => strands.push({ x: side * (W / 2 - 0.08), y: 3.5, z, len: 0.2 + ((z * 7) % 3) * 0.12, az: 0.6 }));
+      for (let x = -2.4; x <= 2.4; x += 0.6) strands.push({ x, y: 3.4, z: length - 0.08, len: 0.3 + Math.abs(Math.sin(x * 3)) * 0.6, ax: 0.5 });
+      s.add(DECOR.vines(THREE, strands));
+      const kinds = DECOR.KINDS;
+      pillars.forEach((z, i) => {
+        const side = i % 2 ? 1 : -1;
+        const b = DECOR.bubble(THREE, kinds[(i + p.doors.length) % kinds.length], 0.34);
+        b.position.set(side * 1.75, 2.75 + (i % 3) * 0.3, z); s.add(b); ticks.push(b.userData.tick);
+        if (i % 2 === 0) {
+          const hi = DECOR.bubble(THREE, kinds[(i + 3) % kinds.length], 0.42);
+          hi.position.set(-side * 0.9, 4.3, z + GAP / 2); s.add(hi); ticks.push(hi.userData.tick);
+        }
+      });
+      const sp = DECOR.sparkles(THREE, Math.min(120, Math.round(length * 3)), { x0: -2.6, x1: 2.6, y0: 1.2, y1: 4.8, z0: 0.5, z1: length - 0.5, size: 0.12 });
+      s.add(sp); ticks.push(sp.userData.tick);
+    } else {
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, length), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+      ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 3.4, length / 2); s.add(ceil);
+    }
 
     const clickable = [];
     const doors = p.doors.map((d, i) => {
@@ -317,6 +388,11 @@
       panel.position.set(0, 1.13, 0.02);
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
       knob.position.set(0.52, 1.1, 0.09);
+      const win = new THREE.Mesh(new THREE.CircleGeometry(0.22, 24), new THREE.MeshPhongMaterial({ color: 0xbfe6ff, specular: 0xffffff, shininess: 100 }));
+      win.position.set(0, 1.72, 0.065);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 8, 24), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+      ring.position.set(0, 1.72, 0.07);
+      g.add(win, ring);
       const label = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.82), new THREE.MeshBasicMaterial({ map: sign([d.label, d.sub]) }));
       label.position.set(0, 2.85, 0.05);
       g.add(frame, panel, knob, label);
@@ -346,7 +422,7 @@
     });
     const self = makeSelf();
     if (self) s.add(self);
-    return { scene: s, plan: p, doors, length, clickable, owl, helpers, self };
+    return { scene: s, plan: p, doors, length, clickable, owl, helpers, self, ticks };
   }
 
   // ---- the player --------------------------------------------------------------------
@@ -648,6 +724,7 @@
     if (world) {
       step(dt);
       moveAvatars(dt, now / 1000);
+      if (world.ticks) world.ticks.forEach((f) => f(now / 1000, dt));
       const f = world.self;
       if (f) {
         // Seen from just behind and above, kept inside the hall.

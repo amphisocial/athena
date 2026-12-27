@@ -191,6 +191,8 @@
     photosynthesis: /photosynth|chlorophyll|glucose|sunlight|leaf|leaves|plant|carbon dioxide|oxygen/i,
     watercycle: /water cycle|evaporat|condens|precipitat|cloud|rain|runoff|collection|vapou?r/i,
     space: /planet|\bsun\b|moon|orbit|solar|star|earth|season|eclipse|gravity|phase|tilt|axis|rotat|revolv/i,
+    gravity: /gravit|apple|newton|fall|drop|weight|orbit|9\.8|attract|free fall|moon|planet|satellite/i,
+    rocket: /rocket|launch|thrust|lift-?off|third law|action|reaction|exhaust|spacecraft|space ?ship|propel|space travel|space exploration/i,
     forces: /force|push|pull|friction|gravity|newton|motion|accelerat|mass|net|balanced|unbalanced|weight/i,
     circuit: /circuit|current|battery|bulb|voltage|resist|series|parallel|switch|electric|ohm/i,
     wave: /wave|amplitude|wavelength|frequency|sound|light|vibrat|hertz|crest|trough/i,
@@ -300,6 +302,8 @@
         o.arrows.forEach((a) => { if (a.size == null) a.size = 10; });
         o.object = oneOf(raw.object, ['box', 'car', 'ball'], 'box'); break;
       }
+      case 'gravity': o.kind = oneOf(raw.kind, ['apple', 'orbit'], 'apple'); break;
+      case 'rocket': break;
       case 'circuit': o.kind = oneOf(raw.kind, ['series', 'parallel'], 'series'); o.bulbs = Math.round(numIn(raw.bulbs, 1, 3) || 1); o.closed = raw.closed !== false; break;
       case 'wave': o.kind = oneOf(raw.kind, ['transverse', 'longitudinal'], 'transverse'); o.focus = oneOf(raw.focus, ['amplitude', 'wavelength', 'frequency'], ''); break;
       case 'matter': o.state = oneOf(raw.state, ['solid', 'liquid', 'gas'], ''); if (!o.state) return null; break;
@@ -543,6 +547,10 @@
       return { type: 'wave', kind: has(/longitudinal|compression|sound/) ? 'longitudinal' : 'transverse', focus: has(/amplitude/) ? 'amplitude' : has(/wavelength/) ? 'wavelength' : has(/frequency|hertz/) ? 'frequency' : '' };
     }
     if (has(/kinetic|potential energy|pendulum|roller coaster|conservation of energy/)) return { type: 'energy', kind: has(/pendulum/) ? 'pendulum' : 'coaster' };
+    if (has(/\brockets?\b|lift-?off|\bthrust\b|third law|action.{0,24}reaction|equal and opposite/)) return { type: 'rocket' };
+    if (has(/gravit|free fall|falling apple|apples? (fell|falls|falling|drop)|(fall|falls|falling|drops?) to (the )?(ground|earth)|9\.8\s*m/) && !/\d\s*(n|newtons?)\b/.test(low)) {
+      return { type: 'gravity', kind: has(/orbit|moon|planet|satellite/) && !has(/apple/) ? 'orbit' : 'apple' };
+    }
     if (has(/\bforces?\b|friction|newton|net force|push|pull|accelerat/)) {
       const arrows = [];
       const rn = /(\d+(?:\.\d+)?)\s*(?:n\b|newtons?)\s*(?:to the\s*)?(left|right|up|down|forward|backward)?/g;
@@ -624,6 +632,8 @@
     };
     const sciRules = (has) => {
       if (has(/stellar|\bstars?\b|big bang/)) return { type: 'space', kind: 'solar', focus: '' };
+      if (has(/rocket|space exploration|space travel|third law|action and reaction/)) return { type: 'rocket' };
+      if (has(/gravit|free fall|falling objects/)) return { type: 'gravity', kind: has(/orbit|planet|satellite|universal|solar|circular|moon/) ? 'orbit' : 'apple' };
       if (has(/\bdna\b|\bgenes?\b|genetic|chromosome|protein|replication|biotech|crispr/) && !has(/inherit|mutation|traits/)) return { type: 'dna' };
       if (has(/natural selection|evolution|adaptation|speciation|common ancestry|phylogen|selective breeding|biodiversity|population/)) return { type: 'population', trait: has(/selective breeding/) ? 'chosen' : 'survive' };
       if (has(/engineering|design|prototype|constraint|trade-off|optimi|materials? (properties|selection)|properties of materials|devices?|subsystem/)) return { type: 'chain', items: ['define', 'design', 'build', 'test', 'improve'], loop: true };
@@ -1440,6 +1450,120 @@
     return { group: g, sway: false, update };
   };
 
+  // Gravity, as the old story tells it: an apple drops from a tree, faster and
+  // faster, leaving a glowing trail; then the same pull keeps the Moon going round
+  // the Earth. kind 'apple' starts with the tree, 'orbit' with the Earth and Moon.
+  B.gravity = (THREE, mat, spec) => {
+    const g = new THREE.Group(); const k = kit(THREE, mat, g);
+    // A grassy floating island with a tree.
+    const isle = new THREE.Group(); isle.position.set(-0.45, -0.55, 0); g.add(isle); const ki = kit(THREE, mat, isle);
+    ki.add(new THREE.CylinderGeometry(0.62, 0.62, 0.12, 28), COL.green, 0, 0, 0);
+    const rock = ki.add(new THREE.ConeGeometry(0.62, 0.55, 28), 0x8b5e3c, 0, -0.33, 0); rock.rotation.x = Math.PI;
+    ki.add(new THREE.CylinderGeometry(0.06, 0.09, 0.75, 10), 0x7c4a1e, -0.1, 0.42, 0);
+    [[-0.1, 0.95, 0, 0.36], [-0.34, 0.82, 0.08, 0.24], [0.14, 0.84, -0.05, 0.26], [-0.12, 0.78, 0.25, 0.22]].forEach(([x, y, z, r]) => ki.add(new THREE.SphereGeometry(r, 18, 14), 0x22a34a, x, y, z));
+    [[-0.3, 0.72, 0.22], [0.12, 0.98, 0.22], [-0.24, 1.05, 0.16]].forEach(([x, y, z]) => ki.add(new THREE.SphereGeometry(0.045, 12, 10), COL.red, x, y, z));
+    // The falling apple and its trail.
+    const apple = new THREE.Group(); isle.add(apple);
+    const ka = kit(THREE, mat, apple);
+    ka.add(new THREE.SphereGeometry(0.075, 18, 14), 0xef2b2b, 0, 0, 0, { emissive: 0x3a0000 });
+    ka.add(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), 0x5b3a1e, 0, 0.08, 0);
+    const lf = ka.add(new THREE.SphereGeometry(0.025, 8, 6), COL.green, 0.03, 0.09, 0); lf.scale.set(1.6, 0.5, 1);
+    const TRAIL = 14; const trail = [];
+    for (let i = 0; i < TRAIL; i += 1) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.03 * (1 - i / TRAIL) + 0.008, 8, 6), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xfde047 : 0xfb923c, transparent: true, opacity: 0.8 * (1 - i / TRAIL), depthWrite: false }));
+      isle.add(m); trail.push(m);
+    }
+    const arrow = k.arrow([0, 0, 0.3], [0, -0.3, 0.3], COL.blue, 0.02); arrow.visible = false;
+    const gTag = k.label('g = 9.8 m/s²: faster every second', { at: [-0.4, 0.98, 0.1], size: 0.15 });
+    // The Earth and the Moon, held by the same pull.
+    const sys = new THREE.Group(); sys.position.set(0.78, 0.22, 0); g.add(sys); const ks = kit(THREE, mat, sys);
+    const earthMat = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext && c.getContext('2d');
+      if (x && x.fillRect) { x.fillStyle = '#2563eb'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#22c55e'; [[20, 22, 15, 11], [34, 44, 9, 13], [70, 22, 17, 10], [76, 42, 8, 11], [104, 30, 13, 9]].forEach(([a, b, w, h]) => { x.beginPath(); x.ellipse(a, b, w, h, 0.3, 0, Math.PI * 2); x.fill(); }); }
+      return new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) });
+    })();
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(0.26, 28, 20), earthMat); sys.add(earth);
+    ks.add(new THREE.SphereGeometry(0.3, 20, 14), 0x7dd3fc, 0, 0, 0, { transparent: true, opacity: 0.18, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.008, 6, 90), new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.7 }));
+    ring.rotation.x = Math.PI / 2 - 0.35; sys.add(ring);
+    const moon = ks.add(new THREE.SphereGeometry(0.08, 16, 12), 0xe2e8f0, 0.55, 0, 0);
+    const pull = new THREE.Group(); sys.add(pull);
+    kit(THREE, mat, pull).arrow([0, 0, 0], [0, 0.23, 0], COL.blue, 0.012);
+    const yUnit = new THREE.Vector3(0, 1, 0);
+    k.label(spec.kind === 'orbit' ? 'gravity keeps the Moon in orbit' : 'the same pull holds the Moon', { at: [0.78, -0.25, 0.2], size: 0.13 });
+    const tilt = new THREE.Vector3(1, 0, 0);
+    function update(t) {
+      // The apple: a fall that speeds up (distance grows with time squared), then a short pause.
+      const T = 2.2; const u = (t % T) / T; const fall = Math.min(1, u * 1.35);
+      const y0 = 0.72; const y1 = 0.1; const x0 = 0.12; const x1 = 0.42;
+      const y = y0 - (y0 - y1) * fall * fall; const x = x0 + (x1 - x0) * fall;
+      apple.position.set(x, y, 0.22);
+      apple.rotation.z = fall * 2.5;
+      trail.forEach((m, i) => {
+        const f = Math.max(0, fall - (i + 1) * 0.045);
+        m.position.set(x0 + (x1 - x0) * f, y0 - (y0 - y1) * f * f, 0.22);
+        m.visible = fall > 0 && f > 0 && fall < 1;
+      });
+      arrow.visible = fall > 0.05 && fall < 1;
+      if (arrow.visible) { const wp = apple.getWorldPosition(new THREE.Vector3()); g.worldToLocal(wp); arrow.position.set(wp.x, wp.y - 0.1, 0); arrow.scale.y = 0.6 + fall; }
+      void gTag;
+      // The Moon goes round; a faint arrow points it back at the Earth.
+      const a = t * (spec.kind === 'orbit' ? 0.9 : 0.6);
+      moon.position.set(Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55).applyAxisAngle(tilt, -0.35);
+      earth.rotation.y = t * 0.8;
+      pull.position.copy(moon.position);
+      pull.quaternion.setFromUnitVectors(yUnit, moon.position.clone().multiplyScalar(-1).normalize());
+    }
+    update(0);
+    return { group: g, sway: false, update };
+  };
+
+  // A rocket lifting off: the exhaust pushes down, the gas pushes the rocket up
+  // (Newton's third law). Thrust beats weight, so it climbs, faster and faster.
+  B.rocket = (THREE, mat, spec) => {
+    void spec;
+    const g = new THREE.Group(); const k = kit(THREE, mat, g);
+    k.add(new THREE.CylinderGeometry(0.5, 0.56, 0.1, 24), 0x64748b, 0, -0.85, 0);
+    k.add(new THREE.BoxGeometry(0.05, 1.0, 0.05), 0xdc2626, -0.32, -0.35, 0);
+    k.add(new THREE.BoxGeometry(0.2, 0.03, 0.03), 0xdc2626, -0.22, -0.1, 0);
+    const ship = new THREE.Group(); g.add(ship); const kr = kit(THREE, mat, ship);
+    kr.add(new THREE.CylinderGeometry(0.11, 0.12, 0.5, 18), 0xf8fafc, 0, 0, 0);
+    kr.add(new THREE.ConeGeometry(0.11, 0.22, 18), COL.red, 0, 0.36, 0);
+    const win = kr.add(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14), 0x38bdf8, 0, 0.1, 0.11); win.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 3; i += 1) { const a = (i / 3) * Math.PI * 2; const fin = kr.add(new THREE.BoxGeometry(0.02, 0.16, 0.12), COL.red, Math.sin(a) * 0.12, -0.2, Math.cos(a) * 0.12); fin.rotation.y = a; }
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 14), new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.9 }));
+    flame.rotation.x = Math.PI; flame.position.y = -0.42; ship.add(flame);
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.2, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    core.rotation.x = Math.PI; core.position.y = -0.36; ship.add(core);
+    const up = kr.arrow([0.3, -0.1, 0.15], [0.3, 0.35, 0.15], COL.green, 0.022);
+    const down = kr.arrow([-0.3, -0.1, 0.15], [-0.3, -0.32, 0.15], COL.blue, 0.022);
+    void up; void down;
+    k.label('thrust', { at: [0.62, 0.15, 0.2], size: 0.13, parent: ship });
+    k.label('weight', { at: [-0.64, -0.25, 0.2], size: 0.13, parent: ship });
+    k.label('gas pushed down, rocket pushed up', { at: [0, 1.05, 0.1], size: 0.16 });
+    const puffs = [];
+    for (let i = 0; i < 12; i += 1) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshLambertMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.8, depthWrite: false }));
+      g.add(m); puffs.push({ m, a: (i / 12) * Math.PI * 2, s: 0.5 + (i % 4) * 0.2, ph: i / 12 });
+    }
+    function update(t) {
+      const T = 4.5; const u = (t % T) / T;
+      const lift = u < 0.25 ? 0 : (u - 0.25) / 0.75;
+      ship.position.y = -0.48 + lift * lift * 1.9 + (u < 0.25 ? Math.sin(t * 60) * 0.004 : 0);
+      ship.position.x = Math.sin(t * 50) * 0.003;
+      flame.scale.set(1, 0.7 + Math.abs(Math.sin(t * 25)) * 0.6 + lift, 1);
+      core.scale.y = flame.scale.y;
+      puffs.forEach((p) => {
+        const f = (u * 2 + p.ph) % 1;
+        p.m.position.set(Math.cos(p.a) * (0.12 + f * 0.6 * p.s), -0.8 + f * 0.12, Math.sin(p.a) * (0.12 + f * 0.5 * p.s));
+        p.m.scale.setScalar(0.5 + f * 1.4);
+        p.m.material.opacity = 0.75 * (1 - f) * (u < 0.85 ? 1 : (1 - u) / 0.15);
+      });
+    }
+    update(0);
+    return { group: g, sway: false, update };
+  };
+
   B.forces = (THREE, mat, spec) => {
     const g = new THREE.Group(); const k = kit(THREE, mat, g);
     k.add(new THREE.BoxGeometry(2.4, 0.06, 0.6), 0x78716c, 0, -0.55, 0);
@@ -1727,7 +1851,7 @@
 
   // What the AI is told it can pick from (kept short; the server adds it to the prompt).
   const PROMPT = `Each beat may also have "model": the 3D model the class sees beside the board for that step. Use the real numbers from that beat. Pick one:
-{"type":"graph","fn":"2x+3"} | {"type":"triangles","a":{"name":"ABC","sides":[3,4,5]},"b":{"name":"DEF","sides":[3,4,5]},"rule":"sss|sas|asa|aas|hl|similar|congruent"} | {"type":"triangle","name":"ABC","sides":[3,4,5],"squares":true} | {"type":"angles","kind":"parallel|triangle|pair","values":[65]} | {"type":"fraction","parts":[[3,4],[1,2]]} | {"type":"percent","value":35} | {"type":"balance","left":"2x+3","right":"11"} | {"type":"numberline","points":[-3,2],"hop":[-3,2]} | {"type":"points","points":[[2,3],[-1,4]],"line":true} | {"type":"bars","values":[3,5,7],"mean":true} | {"type":"solid","shape":"cube|prism|cylinder|cone|sphere|pyramid","r":2,"h":5,"l":4,"w":3} | {"type":"circle","r":3,"show":"radius|diameter|circumference|area"} | {"type":"rect","w":6,"h":4,"show":"area|perimeter"} | {"type":"power","base":2,"exp":3} | {"type":"probability","kind":"coin|dice|spinner|marbles","counts":{"red":3,"blue":2}} | {"type":"ratio","a":3,"b":2} | {"type":"atom","element":"C"} | {"type":"molecule","formula":"H2O|CO2|O2|H2|N2|CH4|NH3|NaCl|HCl|O3|C6H12O6"} | {"type":"cell","kind":"plant|animal","focus":"nucleus|mitochondria|chloroplast|cell wall|membrane|vacuole"} | {"type":"photosynthesis","focus":"light|water|co2|oxygen|glucose"} | {"type":"watercycle","focus":"evaporation|condensation|precipitation|collection"} | {"type":"space","kind":"solar|moon|seasons|eclipse","focus":"mars"} | {"type":"forces","arrows":[{"dir":"right","size":10,"label":"push"}],"object":"box|car|ball"} | {"type":"circuit","kind":"series|parallel","bulbs":2,"closed":true} | {"type":"wave","kind":"transverse|longitudinal","focus":"amplitude|wavelength|frequency"} | {"type":"matter","state":"solid|liquid|gas"} | {"type":"chain","items":["grass","rabbit","fox"]} | {"type":"population","trait":"survive|chosen"} | {"type":"punnett","p1":"Bb","p2":"bb"} | {"type":"dna"} | {"type":"magnet"} | {"type":"earthlayers","focus":"crust|mantle|outer core|inner core"} | {"type":"energy","kind":"pendulum|coaster"} | {"type":"plant"} | {"type":"organ","organ":"heart|lungs|brain|kidney|liver|eye|intestine","focus":"left ventricle"} (a lifelike organ; focus is one of its parts, e.g. heart: right atrium, left atrium, right ventricle, left ventricle, septum, valves, aorta, pulmonary artery, pulmonary veins, vena cava, coronary arteries; lungs: trachea, bronchi, left lung, right lung; brain: frontal lobe, parietal lobe, temporal lobe, occipital lobe, cerebellum, brainstem; eye: cornea, iris, pupil, lens, retina, optic nerve)
+{"type":"graph","fn":"2x+3"} | {"type":"triangles","a":{"name":"ABC","sides":[3,4,5]},"b":{"name":"DEF","sides":[3,4,5]},"rule":"sss|sas|asa|aas|hl|similar|congruent"} | {"type":"triangle","name":"ABC","sides":[3,4,5],"squares":true} | {"type":"angles","kind":"parallel|triangle|pair","values":[65]} | {"type":"fraction","parts":[[3,4],[1,2]]} | {"type":"percent","value":35} | {"type":"balance","left":"2x+3","right":"11"} | {"type":"numberline","points":[-3,2],"hop":[-3,2]} | {"type":"points","points":[[2,3],[-1,4]],"line":true} | {"type":"bars","values":[3,5,7],"mean":true} | {"type":"solid","shape":"cube|prism|cylinder|cone|sphere|pyramid","r":2,"h":5,"l":4,"w":3} | {"type":"circle","r":3,"show":"radius|diameter|circumference|area"} | {"type":"rect","w":6,"h":4,"show":"area|perimeter"} | {"type":"power","base":2,"exp":3} | {"type":"probability","kind":"coin|dice|spinner|marbles","counts":{"red":3,"blue":2}} | {"type":"ratio","a":3,"b":2} | {"type":"atom","element":"C"} | {"type":"molecule","formula":"H2O|CO2|O2|H2|N2|CH4|NH3|NaCl|HCl|O3|C6H12O6"} | {"type":"cell","kind":"plant|animal","focus":"nucleus|mitochondria|chloroplast|cell wall|membrane|vacuole"} | {"type":"photosynthesis","focus":"light|water|co2|oxygen|glucose"} | {"type":"watercycle","focus":"evaporation|condensation|precipitation|collection"} | {"type":"space","kind":"solar|moon|seasons|eclipse","focus":"mars"} | {"type":"gravity","kind":"apple|orbit"} (an apple falling from a tree, or the Moon held in orbit by the same pull) | {"type":"rocket"} (a rocket lifting off: thrust up, weight down) | {"type":"forces","arrows":[{"dir":"right","size":10,"label":"push"}],"object":"box|car|ball"} | {"type":"circuit","kind":"series|parallel","bulbs":2,"closed":true} | {"type":"wave","kind":"transverse|longitudinal","focus":"amplitude|wavelength|frequency"} | {"type":"matter","state":"solid|liquid|gas"} | {"type":"chain","items":["grass","rabbit","fox"]} | {"type":"population","trait":"survive|chosen"} | {"type":"punnett","p1":"Bb","p2":"bb"} | {"type":"dna"} | {"type":"magnet"} | {"type":"earthlayers","focus":"crust|mantle|outer core|inner core"} | {"type":"energy","kind":"pendulum|coaster"} | {"type":"plant"} | {"type":"organ","organ":"heart|lungs|brain|kidney|liver|eye|intestine","focus":"left ventricle"} (a lifelike organ; focus is one of its parts, e.g. heart: right atrium, left atrium, right ventricle, left ventricle, septum, valves, aorta, pulmonary artery, pulmonary veins, vena cava, coronary arteries; lungs: trachea, bronchi, left lung, right lung; brain: frontal lobe, parietal lobe, temporal lobe, occipital lobe, cerebellum, brainstem; eye: cornea, iris, pupil, lens, retina, optic nerve)
 Leave "model" out when none of these fits the beat.`;
 
   return { specFor, fromText: fromTextAny, topicSpec, sanitize, relevant, build, mathOf, parseFn, linearOf, organOf, ORGANS, ORGAN_PARTS, TYPES, PROMPT, FITS };

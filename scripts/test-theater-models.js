@@ -39,7 +39,10 @@ const corpus = [
   ['Water is H₂O: two hydrogens and one oxygen.', 'molecule'],
   ['A series circuit with 2 bulbs and a battery.', 'circuit'],
   ['The amplitude is the height of the wave.', 'wave'],
-  ['Ice is a solid: its particles stay in place.', 'matter']
+  ['Ice is a solid: its particles stay in place.', 'matter'],
+  ['An apple falls from the tree because gravity pulls it down at 9.8 m/s².', 'gravity'],
+  ['Gravity keeps the Moon in orbit around the Earth.', 'gravity'],
+  ['The rocket pushes gas down, so the gas pushes the rocket up: action and reaction.', 'rocket']
 ];
 corpus.forEach(([text, want]) => ok(`"${text.slice(0, 40)}…" → ${want}`, typeOf(text) === want, `got ${typeOf(text)}`));
 ok('"solve 2x × 3" is not mistaken for a genetics cross', typeOf('solve 2x × 3') !== 'punnett');
@@ -125,6 +128,10 @@ ok('body systems topic gets a real organ', M.specFor({ topic: { title: 'Human bo
 
 // Grades 10–12: physics, chemistry and biology use the science models; AP
 // history and English get word cards, not a model read from their words.
+ok('a gravity topic gets the falling apple', M.specFor({ topic: { title: 'Gravity and falling objects', subject: 'physics' } }).type === 'gravity');
+ok('a rocket topic gets the lift-off', M.specFor({ topic: { title: 'Rockets and space exploration', subject: 'physics' } }).type === 'rocket');
+ok('a model can ask for gravity or a rocket', (M.sanitize({ type: 'gravity', kind: 'orbit' }) || {}).kind === 'orbit' && (M.sanitize({ type: 'rocket' }) || {}).type === 'rocket');
+ok('a push in newtons is still a forces model', typeOf('Gravity pulls the box down with 8 N.') === 'forces');
 ok('a physics topic gets a science model', M.specFor({ topic: { title: 'Electric circuits', subject: 'physics' } }).type === 'circuit');
 ok('a biology topic gets a real organ', M.specFor({ topic: { title: 'The circulatory and respiratory systems', subject: 'biology' } }).type === 'organ');
 ok('an AP Biology unit gets a science model', M.specFor({ topic: { title: 'Cell structure and function', subject: 'ap', strand: 'AP Biology' } }).type !== 'cards');
