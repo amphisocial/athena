@@ -618,8 +618,8 @@
     catch (e) { renderer = new THREE.WebGLRenderer({ canvas }); }   // try once more with the plainest settings
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2));
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x140c1f);
-    scene.fog = new THREE.Fog(0x140c1f, 34, 80);
+    scene.background = new THREE.Color(0x1a0f33);
+    scene.fog = new THREE.Fog(0x1a0f33, 34, 80);
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 200);
     const mat = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
     const box = (w, h, d, c, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof c === 'number' ? mat(c) : c); m.position.set(x, y, z); (parent || scene).add(m); return m; };
@@ -643,13 +643,13 @@
 
     // ---- the theater ----
     const theater = new THREE.Group(); scene.add(theater);
-    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), mat(0x3a1830));
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), mat(0x2a1245));
     carpet.rotation.x = -Math.PI / 2; theater.add(carpet);
-    box(20, 1.2, 7.4, 0x7c4a22, 0, 0.6, -4.6, theater);                  // stage
+    box(20, 1.2, 7.4, 0x2e1a4f, 0, 0.6, -4.6, theater);                  // stage
     box(20.2, 0.12, 0.3, 0xf59e0b, 0, 1.2, -0.95, theater);              // stage edge
-    box(44, 18, 0.5, 0x2a1638, 0, 9, -8.6, theater);                     // back wall
+    box(44, 18, 0.5, 0x22124a, 0, 9, -8.6, theater);                     // back wall
     [-1, 1].forEach((s) => {
-      box(0.5, 18, 34, 0x24122f, 15 * s, 9, 8, theater);                 // side walls
+      box(0.5, 18, 34, 0x2a1650, 15 * s, 9, 8, theater);                 // side walls
       box(1.4, 12, 1, 0x4c1d95, 10.6 * s, 6, -1, theater);               // proscenium
     });
     box(22.6, 1.6, 1, 0x4c1d95, 0, 12.4, -1, theater);
@@ -657,19 +657,84 @@
     const cc = document.createElement('canvas'); cc.width = 256; cc.height = 4;
     const cg = cc.getContext('2d');
     const grad = cg.createLinearGradient(0, 0, 32, 0);
-    grad.addColorStop(0, '#7f1d1d'); grad.addColorStop(0.5, '#dc2626'); grad.addColorStop(1, '#7f1d1d');
+    grad.addColorStop(0, '#2e1065'); grad.addColorStop(0.5, '#7c3aed'); grad.addColorStop(1, '#2e1065');
     cg.fillStyle = grad;
     for (let x = 0; x < 256; x += 32) { cg.save(); cg.translate(x, 0); cg.fillRect(0, 0, 32, 4); cg.restore(); }
     const ctex = new THREE.CanvasTexture(cc); ctex.wrapS = THREE.RepeatWrapping;
     const curtainMat = (rep) => { const t = ctex.clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.set(rep, 1); return new THREE.MeshLambertMaterial({ map: t }); };
     [-1, 1].forEach((s) => box(2.6, 11.4, 0.3, curtainMat(1.2), 8.7 * s, 6.3, -1.4, theater));
     box(19, 1.8, 0.3, curtainMat(8), 0, 11, -1.5, theater);
-    // Light beams from above, for the feel of a show.
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff1c1, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    [[-5.6, -3.4], [0, -5.4], [5.8, -3.4]].forEach(([x, z]) => {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.1, 11, 24, 1, true), beamMat);
-      cone.position.set(x, 6.7, z); theater.add(cone);
-    });
+    // ---- the show: a starry backdrop, stage lights, a wooden stage floor, marquee bulbs ----
+    const DECOR = window.BoardsyDecor || null;
+    const decorTicks = [];
+    if (DECOR) {
+      const sky = new THREE.Mesh(new THREE.PlaneGeometry(30, 15), new THREE.MeshBasicMaterial({ map: DECOR.starBackdrop(THREE) }));
+      sky.position.set(0, 8.6, -8.33); theater.add(sky);
+      const stars = DECOR.sparkles(THREE, 70, { x0: -14, x1: 14, y0: 2.5, y1: 16, z0: -8.2, z1: -7.8, size: 0.32 }, 0xffffff);
+      theater.add(stars); decorTicks.push(stars.userData.tick);
+      // Warm planks on the stage, with a soft shine.
+      const planks = DECOR.canvasTex(THREE, 256, 256, (c, w, h) => {
+        for (let y = 0; y < 8; y += 1) {
+          const v = (y * 37) % 5;
+          c.fillStyle = `rgb(${150 + v * 6},${96 + v * 4},${52 + v * 3})`; c.fillRect(0, y * 32, w, 32);
+          c.fillStyle = 'rgba(60,30,10,0.35)'; c.fillRect(0, y * 32, w, 2);
+          c.fillRect(((y * 97) % 200) + 20, y * 32, 2, 32);
+          c.strokeStyle = 'rgba(255,230,190,0.12)'; c.beginPath(); c.moveTo(0, y * 32 + 12 + v); c.bezierCurveTo(80, y * 32 + 4, 160, y * 32 + 24, w, y * 32 + 10); c.stroke();
+        }
+      });
+      planks.wrapS = planks.wrapT = THREE.RepeatWrapping; planks.repeat.set(1, 6); planks.rotation = Math.PI / 2;
+      const deck = new THREE.Mesh(new THREE.PlaneGeometry(20, 7.4), new THREE.MeshPhongMaterial({ map: planks, specular: 0x553311, shininess: 40 }));
+      deck.rotation.x = -Math.PI / 2; deck.position.set(0, 1.206, -4.6); theater.add(deck);
+      // Steps down from the middle of the stage.
+      box(7, 0.8, 0.45, 0x3b2266, 0, 0.4, -0.68, theater); box(7, 0.4, 0.45, 0x4c2a80, 0, 0.2, -0.22, theater);
+      // A row of stage lights on a bar, each throwing a soft beam.
+      box(15, 0.12, 0.12, 0x1f1b2e, 0, 9.0, -3.0, theater);
+      const beamCols = [0xfff1c1, 0xf5d0fe, 0xbae6fd, 0xfff1c1];
+      [-6, -2, 2, 6].forEach((x, i) => {
+        const can = box(0.5, 0.55, 0.5, 0x1f1b2e, x, 8.7, -3.0, theater); can.rotation.x = 0.35;
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.2, 18), new THREE.MeshBasicMaterial({ color: 0xfffbeb }));
+        lens.rotation.x = -Math.PI / 2 + 0.35; lens.position.set(x, 8.42, -2.9); theater.add(lens);
+        const beam = new THREE.Mesh(new THREE.ConeGeometry(1.7, 7.4, 28, 1, true), new THREE.MeshBasicMaterial({ color: beamCols[i], transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        beam.position.set(x, 4.85, -3.6); beam.rotation.x = 0.12; theater.add(beam);
+        decorTicks.push((t) => { beam.material.opacity = 0.06 + Math.sin(t * 0.7 + i) * 0.02; });
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(1.5, 32), new THREE.MeshBasicMaterial({ color: beamCols[i], transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false }));
+        pool.rotation.x = -Math.PI / 2; pool.position.set(x, 1.215, -4.4); theater.add(pool);
+      });
+      // Marquee bulbs round the stage opening, chasing slowly, and lights along the stage edge.
+      const spots = [];
+      [-1, 1].forEach((sd) => { for (let y = 0.6; y < 11.6; y += 0.62) spots.push([sd * 10.6, y, -0.46]); });
+      for (let x = -10.6; x <= 10.6; x += 0.7) spots.push([x, 11.75, -0.46]);
+      for (let x = -9.6; x <= 9.6; x += 0.8) spots.push([x, 0.95, -0.86]);
+      const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), spots.length);
+      const m4b = new THREE.Matrix4(); const cb = new THREE.Color();
+      spots.forEach((q, i) => { m4b.makeTranslation(q[0], q[1], q[2]); bulbs.setMatrixAt(i, m4b); bulbs.setColorAt(i, cb.setHex(0xffd98a)); });
+      theater.add(bulbs);
+      decorTicks.push((t) => {
+        if (!bulbs.instanceColor) return;
+        for (let i = 0; i < spots.length; i += 1) {
+          const on = (Math.floor(t * 3) + i) % 4 === 0;
+          const edge = spots[i][2] < -0.8;
+          if (edge) cb.setHSL((t * 0.05 + i * 0.07) % 1, 0.8, 0.65); else cb.setHex(on ? 0xfff7d6 : 0xd9a441);
+          bulbs.setColorAt(i, cb);
+        }
+        bulbs.instanceColor.needsUpdate = true;
+      });
+      // Big plants in purple pots at the front corners of the stage.
+      [-1, 1].forEach((sd, i) => {
+        const pl = DECOR.plant(THREE, i ? 0 : 3); pl.scale.setScalar(1.45); pl.position.set(sd * 7.6, 1.2, -1.15);
+        pl.children[0].material.color.setHex(0x6d28d9); pl.children[1].material.color.setHex(0x8b5cf6);
+        theater.add(pl);
+      });
+      const dust = DECOR.sparkles(THREE, 60, { x0: -9, x1: 9, y0: 2, y1: 9, z0: -6, z1: -1.5, size: 0.14 });
+      theater.add(dust); decorTicks.push(dust.userData.tick);
+    } else {
+      // Light beams from above, for the feel of a show.
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff1c1, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      [[-5.6, -3.4], [0, -5.4], [5.8, -3.4]].forEach(([x, z]) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(2.1, 11, 24, 1, true), beamMat);
+        cone.position.set(x, 6.7, z); theater.add(cone);
+      });
+    }
 
     // Rows of seats, rising toward the back, with an aisle down the middle.
     const ROW_Z = (r) => 3 + r * 1.7;
@@ -678,7 +743,7 @@
     const ROWS = 8;
     for (let r = 0; r < ROWS; r += 1) {
       const h = ROW_Y(r) + 0.01;
-      box(28, h, 1.7, 0x3a1830, 0, h / 2, ROW_Z(r), theater);
+      box(28, h, 1.7, 0x2a1245, 0, h / 2, ROW_Z(r), theater);
       for (let c = 0; c < 16; c += 1) {
         const x = (c < 8 ? -1 : 1) * (1.6 + (c % 8) * 1.45);
         SEATS.push({ x, y: ROW_Y(r), z: ROW_Z(r), r });
@@ -686,8 +751,8 @@
     }
     // Fill from the front and the middle first.
     SEATS.sort((a, b) => a.r - b.r || Math.abs(a.x) - Math.abs(b.x) || a.x - b.x);
-    const seatBase = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.3, 1.0), mat(0x9f1239), SEATS.length);
-    const seatBack = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 1.05, 0.2), mat(0x881337), SEATS.length);
+    const seatBase = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.3, 1.0), mat(0x5b21b6), SEATS.length);
+    const seatBack = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 1.05, 0.2), mat(0x4c1d95), SEATS.length);
     const m4 = new THREE.Matrix4();
     SEATS.forEach((s, i) => {
       m4.makeTranslation(s.x, s.y + 0.5, s.z); seatBase.setMatrixAt(i, m4);
@@ -716,6 +781,7 @@
     }
     DESKS.sort((a, b) => a.r - b.r || Math.abs(a.x) - Math.abs(b.x));
     box(13, 0.3, 5.6, 0xa16207, 0, 0.15, -5.7, classroom);                 // the teacher's platform
+    if (DECOR) [-1, 1].forEach((sd, i) => { const pl = DECOR.plant(THREE, i + 1); pl.scale.setScalar(1.6); pl.position.set(sd * 10.8, 0, -7.6); classroom.add(pl); });
 
     // The floors, stage and platform catch the shadows.
     if (shadows) [theater, classroom].forEach((g) => g.children.forEach((m) => { if (m.isMesh && !m.isInstancedMesh) m.receiveShadow = true; }));
@@ -750,8 +816,41 @@
     }
     setAvatar(curAv().avatar);
 
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 1.3, 28), mat(0xe2e8f0));
-    pedestal.position.set(6.0, 1.85, -3.2); pedestal.receiveShadow = shadows; anchor.add(pedestal);
+    let pedestal;
+    if (DECOR) {
+      pedestal = DECOR.pedestal(THREE, 0.95); pedestal.scale.setScalar(1.2); pedestal.position.set(6.0, 1.2, -3.2);
+      decorTicks.push(pedestal.userData.tick);
+    } else {
+      pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.05, 1.3, 28), mat(0xe2e8f0));
+      pedestal.position.set(6.0, 1.85, -3.2); pedestal.receiveShadow = shadows;
+    }
+    anchor.add(pedestal);
+    // The stage dresses for the subject: a telescope and planets in bubbles for space
+    // and forces, a microscope and leaves for living things, bubbling flasks for
+    // chemistry, a pile of books and maths symbols for maths.
+    const themes = {}; let themeNow = '';
+    const themeTicks = [];
+    function setTheme(name) {
+      if (!DECOR || name === themeNow) return;
+      if (themes[themeNow]) themes[themeNow].visible = false;
+      themeNow = name;
+      if (!themes[name]) {
+        const g = new THREE.Group();
+        const prop = name === 'space' ? DECOR.telescope(THREE) : name === 'life' ? DECOR.microscope(THREE) : name === 'lab' ? DECOR.labSet(THREE) : DECOR.bookStack(THREE);
+        prop.scale.multiplyScalar(1.35); prop.position.set(-8.0, 1.2, -3.0); prop.rotation.y = name === 'space' ? -0.5 : 0.5;
+        g.add(prop);
+        const ticks = [];
+        if (prop.userData.tick) ticks.push(prop.userData.tick);
+        const kinds = DECOR.THEMES[name].kinds;
+        [[-8.6, 8.2, -4.6, 0.6], [8.9, 7.6, -4.4, 0.55], [-3.6, 8.3, -6.0, 0.45], [3.4, 8.5, -6.0, 0.5], [-9.4, 5.6, -5.4, 0.45], [9.6, 5.4, -5.6, 0.5]].forEach(([x, y, z, r], i) => {
+          const b = DECOR.bubble(THREE, kinds[i % kinds.length], r); b.position.set(x, y, z); g.add(b); ticks.push(b.userData.tick);
+        });
+        g.userData.ticks = ticks;
+        themes[name] = g; anchor.add(g);
+      }
+      themes[name].visible = true;
+      themeTicks.length = 0; themes[name].userData.ticks.forEach((f) => themeTicks.push(f));
+    }
     const propHolder = new THREE.Group(); propHolder.position.set(6.0, 3.5, -3.2); anchor.add(propHolder);
     let prop = null;
 
@@ -770,6 +869,7 @@
     // The model follows the lesson: each step brings the model for what it says.
     function stepModel() {
       const spec = modelNow();
+      if (spec && DECOR) setTheme(DECOR.themeOf(spec.type));
       if (!spec || spec.key === propKey) return;
       if (spec.type === 'organ' && prop && prop.organ === spec.organ && prop.setFocus) { prop.setFocus(spec.focus); propKey = spec.key; return; }
       showProp(() => buildModel(THREE, mat, spec), spec.key);
@@ -835,7 +935,7 @@
     function applyRoom() {
       theater.visible = room === 'theater';
       classroom.visible = room === 'classroom';
-      if (room === 'theater') { anchor.position.set(0, 0, 0); anchor.scale.setScalar(1); scene.background.set(0x140c1f); scene.fog.color.set(0x140c1f); spot.intensity = 1.15; }
+      if (room === 'theater') { anchor.position.set(0, 0, 0); anchor.scale.setScalar(1); scene.background.set(0x1a0f33); scene.fog.color.set(0x1a0f33); spot.intensity = 1.15; }
       else { anchor.position.set(0, -0.56, -1.75); anchor.scale.setScalar(0.72); scene.background.set(0xdbe7f5); scene.fog.color.set(0xdbe7f5); spot.intensity = 0.35; }
       paintKids();
       setView(view, true);
@@ -1007,6 +1107,7 @@
         f.sp.position.y += dt * 1.2; f.sp.material.opacity = Math.max(0, 1 - age / 2.6);
         if (age > 2.6) { scene.remove(f.sp); floaters.splice(i, 1); }
       }
+      if (DECOR) { decorTicks.forEach((f) => f(t, dt)); themeTicks.forEach((f) => f(t, dt)); }
       renderer.render(scene, camera);
     }
     draw();   // one frame now, so a device that can't draw falls back straight away
