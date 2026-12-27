@@ -15,19 +15,23 @@
  *   ready()                         true when the loaders are on the page
  *   has(id)                         a lifelike model exists for this character
  *   person(THREE, id) -> Promise<{ group, update(t, dt, talking, mouth), stick, height }>
- *   kid(THREE, i, how) -> Promise<{ group, update(t, dt) }>   how: 'sit' | 'walk' | 'stand'
- *                                   i is a number (any) or a look's id ('kid-3')
+ *   kid(THREE, i, how, opts) -> Promise<{ group, update(t, dt) }>   how: 'sit' | 'walk' | 'stand'
+ *                                   i is a number (any) or a look's id ('kid-3', 'teen-2');
+ *                                   opts.grade picks children or teenagers for a number
  *   KIDS                            how many different children there are
- *   LOOKS                           the students' looks: { id, file, name, skirt? }
+ *   LOOKS / TEEN_LOOKS              the students' looks: { id, file, name, skirt? }
+ *   forGrade(g)                     the looks for students that age (teenagers from grade 9)
+ *   ageLook(id, g)                  the same style of look for a student in grade g
+ *   heightFor(g)                    how tall a student in grade g stands, in stage units
  */
 (function () {
   'use strict';
   const BASE = (typeof window !== 'undefined' && window.BOARDSY_PEOPLE_BASE) || '/people3d/';
-  const VERSION = 'p3';
+  const VERSION = 'p4';
 
   // Who is played by which model, and what they wear on top.
   const CAST = {
-    'teacher-f': { file: 'teacher-f', skirt: 'long' },   // a long, casual skirt over her own
+    'teacher-f': { file: 'teacher-f' },   // a blouse, a knee-length skirt and boots of her own
     'teacher-m': { file: 'teacher-m' },
     'hero-f': { file: 'hero-f', extras: ['earpiece', 'gadget'] },
     'hero-m': { file: 'hero-m', extras: ['goggles'] },
@@ -36,7 +40,8 @@
     'villain-m': { file: 'villain-m', extras: ['cape:7f1d1d', 'crown', 'pauldrons'] },
   };
   // The students: everyday American school clothes. A student picks one of these as
-  // their own look (LOOKS), and the classmates and hallway students are drawn from them.
+  // their own look, and the classmates and hallway students are drawn from them.
+  // Middle school (grades 5 to 8) are children; high school (9 to 12) are teenagers.
   const LOOKS = [
     { id: 'kid-1', file: 'kid-1', name: 'Pink top and jeans' },
     { id: 'kid-2', file: 'kid-2', name: 'Blue sweatshirt and jeans' },
@@ -44,7 +49,31 @@
     { id: 'kid-4', file: 'kid-4', name: 'T-shirt and shorts' },
     { id: 'kid-5', file: 'kid-5', name: 'Teal top and denim skirt', skirt: 'denim' },
   ];
+  const TEEN_LOOKS = [
+    { id: 'teen-1', file: 'teen-1', name: 'Green tee and jeans', teen: true },
+    { id: 'teen-2', file: 'teen-2', name: 'Graphic tee and jeans', teen: true },
+    { id: 'teen-3', file: 'teen-3', name: 'Sweater dress and boots', teen: true },
+    { id: 'teen-4', file: 'teen-4', name: 'Track jacket', teen: true },
+    { id: 'teen-5', file: 'teen-5', name: 'Pink shirt and jeans', teen: true },
+    { id: 'teen-6', file: 'teen-6', name: 'Button-up shirt and jeans', teen: true },
+  ];
+  const ALL_LOOKS = LOOKS.concat(TEEN_LOOKS);
   const KIDS = LOOKS.map((l) => l.file);
+  // The same style of look for an older or younger student (a skirt stays a skirt or dress).
+  const AGE_PAIRS = { 'kid-1': 'teen-5', 'kid-2': 'teen-2', 'kid-3': 'teen-3', 'kid-4': 'teen-4', 'kid-5': 'teen-1' };
+  const isTeen = (g) => Number(g) >= 9;
+  function forGrade(g) { return g == null || g === '' ? LOOKS : isTeen(g) ? TEEN_LOOKS : LOOKS; }
+  function ageLook(id, g) {
+    if (!id || g == null || g === '') return id;
+    const teenNow = /^teen-/.test(id);
+    if (isTeen(g) && !teenNow) return AGE_PAIRS[id] || 'teen-1';
+    if (!isTeen(g) && teenNow) return Object.keys(AGE_PAIRS).find((k) => AGE_PAIRS[k] === id) || 'kid-2';
+    return id;
+  }
+  // About how tall, next to the drawn classmates (1.45): grade 5 a little smaller,
+  // seniors close to grown-up height (the teacher is 1.85).
+  const HEIGHTS = { 5: 1.38, 6: 1.44, 7: 1.5, 8: 1.55, 9: 1.6, 10: 1.63, 11: 1.66, 12: 1.68 };
+  function heightFor(g) { return HEIGHTS[Number(g)] || 1.45; }
 
   const hasLoaders = () => typeof window !== 'undefined' && window.THREE && window.THREE.GLTFLoader && window.THREE.SkeletonUtils && window.MeshoptDecoder;
   const cache = {};
@@ -372,7 +401,7 @@
     const thigh = hip.y - knee.y; const half = Math.abs(hip.x - hipR.x) / 2;
     const long = kind === 'long';
     const calf = foot ? knee.y - foot.y : thigh;
-    const top = hip.y + thigh * 0.2; const hem = long ? knee.y - calf * 0.62 : hip.y - thigh * 0.55;
+    const top = hip.y + thigh * 0.2; const hem = long ? knee.y - calf * 0.62 : hip.y - thigh * 0.68;
     const rTop = half + thigh * (long ? 0.24 : 0.2); const rHem = half + thigh * (long ? 0.5 : 0.4);
     const geo = new THREE.CylinderGeometry(rTop, rHem, top - hem, 28, long ? 6 : 1, true);
     // A few soft folds round the hem.
@@ -394,17 +423,18 @@
     return mesh;
   }
 
-  function lookAt(i) {
-    if (typeof i === 'string') { const k = LOOKS.findIndex((l) => l.id === i); return LOOKS[k < 0 ? 0 : k]; }
-    return LOOKS[((i % LOOKS.length) + LOOKS.length) % LOOKS.length];
+  function lookAt(i, grade) {
+    if (typeof i === 'string' && i) { const k = ALL_LOOKS.findIndex((l) => l.id === i); return ALL_LOOKS[k < 0 ? 0 : k]; }
+    const list = forGrade(grade); const n = Number(i) || 0;
+    return list[((n % list.length) + list.length) % list.length];
   }
 
   function kid(THREE, i, how, opts) {
     const o = opts || {};
-    const look = lookAt(i);
+    const look = lookAt(i, o.grade);
     const file = look.file;
     return fetchModel(THREE, file).then((src) => {
-      const model = prepare(THREE, src, API.kidLift);
+      const model = prepare(THREE, src, look.teen ? API.teenLift : API.kidLift);
       const R = rig(THREE, model);
       const m = measure(THREE, model, R);
       const skirt = look.skirt && how !== 'sit' ? addSkirt(THREE, model, R, look.skirt, API.kidLift) : null;
@@ -417,7 +447,7 @@
         body.position.y = (o.hip == null ? 0.12 : o.hip) - hipY;
       }
       const baseY = body.position.y;
-      const seed = ((typeof i === 'number' ? i : LOOKS.indexOf(look)) * 0.77) % 5;
+      const seed = ((typeof i === 'number' ? i : ALL_LOOKS.indexOf(look)) * 0.77) % 5;
       function update(t, dt, speed) {
         R.reset();
         relaxed(R, 0.6);
@@ -452,20 +482,20 @@
   // ---- the student's own look ----------------------------------------------------------
   const MINE_KEY = 'boardsy.look';
   function mine() {
-    try { const v = localStorage.getItem(MINE_KEY); if (v && LOOKS.some((l) => l.id === v)) return v; } catch (_) {}
+    try { const v = localStorage.getItem(MINE_KEY); if (v && ALL_LOOKS.some((l) => l.id === v)) return v; } catch (_) {}
     return '';
   }
   function setMine(id) {
-    if (!LOOKS.some((l) => l.id === id)) return;
+    if (!ALL_LOOKS.some((l) => l.id === id)) return;
     try { localStorage.setItem(MINE_KEY, id); } catch (_) {}
   }
   // A row of the looks to pick from, with a picture of each. It marks the one
-  // you have, saves your pick, and tells onPick.
-  function picker(box, onPick) {
+  // you have, saves your pick, and tells onPick. grade shows the looks for that age.
+  function picker(box, onPick, grade) {
     if (typeof document === 'undefined' || !box) return;
     if (!document.getElementById('bp-look-css')) {
       const st = document.createElement('style'); st.id = 'bp-look-css';
-      st.textContent = '.bp-looks{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0 10px}'
+      st.textContent = '.bp-looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:8px;margin:6px 0 10px}'
         + '.bp-look{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border:2px solid transparent;border-radius:12px;background:#f1f5f9;cursor:pointer;font:inherit;font-size:12px;line-height:1.2;color:#334155;text-align:center}'
         + '.bp-look img{width:100%;aspect-ratio:7/10;object-fit:cover;border-radius:8px;display:block}'
         + '.bp-look[aria-pressed="true"]{border-color:#2563eb;background:#dbeafe;color:#1e3a8a;font-weight:600}'
@@ -474,8 +504,8 @@
       document.head.appendChild(st);
     }
     box.innerHTML = ''; box.classList.add('bp-looks'); box.setAttribute('role', 'group');
-    const now = mine();
-    LOOKS.forEach((l) => {
+    const now = ageLook(mine(), grade);
+    forGrade(grade).forEach((l) => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'bp-look'; b.dataset.look = l.id;
       b.setAttribute('aria-pressed', String(l.id === now)); b.setAttribute('aria-label', l.name);
       const img = document.createElement('img'); img.src = `${BASE}looks/${l.id}.jpg?v=${VERSION}`; img.alt = ''; img.loading = 'lazy';
@@ -490,7 +520,7 @@
     });
   }
 
-  const API = { linear: true, lift: 0.22, kidLift: 0.05, ready: () => Boolean(hasLoaders()), has: (id) => Boolean(CAST[id]), person, kid, KIDS: KIDS.length, LOOKS, look: lookAt, mine, setMine, picker, CAST, _cache: cache, _rig: rig };
+  const API = { linear: true, lift: 0.22, kidLift: 0.05, teenLift: 0.12, ready: () => Boolean(hasLoaders()), has: (id) => Boolean(CAST[id]), person, kid, KIDS: KIDS.length, LOOKS, TEEN_LOOKS, ALL_LOOKS, forGrade, ageLook, heightFor, look: lookAt, mine, setMine, picker, CAST, _cache: cache, _rig: rig };
   if (typeof window !== 'undefined') window.BoardsyPeople = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

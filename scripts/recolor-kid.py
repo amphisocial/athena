@@ -7,7 +7,8 @@
 import json, sys, os, shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-SRC = os.environ.get('RB_SRC', 'Female_Child_01')  # the downloaded Rocketbox avatar folder; ID = 'cf001'
+SRC = os.environ.get('RB_SRC', 'Female_Child_01')  # the downloaded Rocketbox avatar folder
+ID = 'cf001'
 var, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
 for f in ['raw.glb', f'{ID}_body_normal.jpg', f'{ID}_head_normal.jpg']: shutil.copy(f'{SRC}/{f}', out)
@@ -40,8 +41,21 @@ hands = mask('cf001_body', lambda b: 'Hand' in b or 'Finger' in b)
 Y_SKIRT = int(N * 0.705)   # the hem: about two thirds down the thigh
 rows = np.arange(N)[:, None] * np.ones((1, N))
 skirt = legs * (rows < Y_SKIRT); tights = legs * (rows >= Y_SKIRT)
+# Bare legs under the skirt (no tights or slacks), with short white socks at the ankle.
+leg_rows = np.where(tights.max(axis=1) > 0.5)[0]
+Y_SOCK = int(leg_rows.max() - (leg_rows.max() - leg_rows.min()) * 0.1) if len(leg_rows) else N
+socks = tights * (rows >= Y_SOCK); bare = tights * (rows < Y_SOCK)
+def skin_legs(a, rgb, m):
+    # smooth shading only, so the jeans' seams and weave don't show on the skin
+    L = np.array(Image.fromarray(lum(a).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6))).astype(float)
+    ref = np.percentile(L[m > 0.5], 65) if (m > 0.5).any() else 128
+    sh = np.clip(L / max(ref, 1), 0.7, 1.12)
+    col = np.array(rgb, float)[None, None, :] * sh[..., None]
+    return a * (1 - m[..., None]) + np.clip(col, 0, 255) * m[..., None]
+arm_skin = mask('cf001_body', lambda b: 'Hand' in b) * (hsv[..., 1] > 40) * (hsv[..., 2] > 120)
+SKIN0 = tuple(np.median(body[arm_skin > 0.5], axis=0)) if (arm_skin > 0.5).any() else (236, 196, 170)
 if var == 'plaid':
-    # white top, navy and green plaid skirt, navy tights, brown hair
+    # white top, navy and green plaid skirt, bare legs, white socks, blonde hair
     body = tint(body, (236, 236, 240), shirt, 1.0)
     yy, xx = np.mgrid[0:N, 0:N]
     pl = np.zeros((N, N, 3)) + np.array([30, 45, 95])
@@ -51,15 +65,15 @@ if var == 'plaid':
     pl[(xx % 22 == 11) | (yy % 22 == 11)] = [190, 40, 50]
     L = lum(body); shade = np.clip(L / max(np.percentile(L[skirt > 0.5], 70), 1), 0.4, 1.25)
     body = body * (1 - skirt[..., None]) + pl * shade[..., None] * skirt[..., None]
-    body = tint(body, (40, 42, 60), tights, 0.9)
-    hair_rgb, skin = (78, 50, 28), None
+    body = skin_legs(body, SKIN0, bare); body = tint(body, (242, 242, 246), socks, 1.0)
+    hair_rgb, skin = (214, 172, 96), None   # blonde
     top_hex = None
 elif var == 'denim':
-    # teal top, denim skirt (the jeans' own cloth), black tights, black hair, brown skin
+    # teal top, denim skirt (the jeans' own cloth), bare legs, white socks, black hair, brown skin
     body = tint(body, (40, 160, 150), shirt, 1.0)
     body = tint(body, (62, 88, 130), skirt, 1.0)
-    body = tint(body, (28, 28, 34), tights, 0.95)
     hair_rgb, skin = (32, 24, 20), (150, 95, 62)
+    body = skin_legs(body, skin, bare); body = tint(body, (242, 242, 246), socks, 1.0)
 body = np.clip(body, 0, 255)
 # hair and skin on the head
 hh = np.array(Image.fromarray(head.astype(np.uint8)).convert('HSV')).astype(float)

@@ -9,13 +9,13 @@ classmates) are based on the **Microsoft Rocketbox Avatar Library**.
 Changes made for Boardsy: textures resized and recompressed, bone names shortened,
 meshes quantized and compressed with Meshopt. The costume pieces (capes, crown,
 tiara, shoulder guards, goggles, earpiece and wrist gadget) are our own and are drawn
-in code (public/people3d.js), and so is the teacher's long skirt. The hero and villain characters are original to Boardsy.
+in code (public/people3d.js). The hero and villain characters are original to Boardsy.
 The new colors on kid-3 and kid-5 are Boardsy's own (scripts/recolor-kid.py), and so
-are the skirts, which are drawn in code. The pictures in looks/ are renders of these files.
+are their skirts, which are drawn in code. The pictures in looks/ are renders of these files.
 
 | File | Built from (Assets/Avatars/...) |
 |---|---|
-| teacher-f.glb | Adults/Female_Adult_02 |
+| teacher-f.glb | Adults/Female_Adult_15 |
 | teacher-m.glb | Professions/Business_Male_01 |
 | hero-f.glb | Adults/Female_Adult_07 |
 | hero-m.glb | Adults/Male_Adult_04 |
@@ -24,9 +24,15 @@ are the skirts, which are drawn in code. The pictures in looks/ are renders of t
 | villain-m.glb | Adults/Male_Adult_03 |
 | kid-1.glb | Children/Female_Child_01 |
 | kid-2.glb | Children/Male_Child_01 |
-| kid-3.glb | Children/Female_Child_01, recolored: white top, plaid skirt, navy tights, brown hair |
+| kid-3.glb | Children/Female_Child_01, recolored: white top, plaid skirt, bare legs, white socks, blonde hair |
 | kid-4.glb | Children/Male_Child_02 |
-| kid-5.glb | Children/Female_Child_01, recolored: teal top, denim skirt, black tights, black hair, darker skin |
+| kid-5.glb | Children/Female_Child_01, recolored: teal top, denim skirt, bare legs, white socks, black hair, darker skin |
+| teen-1.glb | Adults/Female_Adult_17 |
+| teen-2.glb | Adults/Male_Adult_16 |
+| teen-3.glb | Adults/Female_Adult_11 |
+| teen-4.glb | Adults/Male_Adult_10 |
+| teen-5.glb | Adults/Female_Adult_01 |
+| teen-6.glb | Adults/Male_Adult_08 |
 
 To rebuild a file, see scripts/build-avatar.mjs.
 

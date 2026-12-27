@@ -893,7 +893,9 @@
           const lifelike = AV.buildKidLive && kids.children.length < (touch ? 6 : 12);
           // In a live class each student shows in the look they picked.
           const look = live && live.looks ? live.looks[i] : '';
-          const kd = lifelike ? AV.buildKidLive(THREE, i, look) : AV.buildKid(THREE, i);
+          // Classmates look the age of the class on stage.
+          const grade = (T.topic && T.topic.grade) || Number(profile.grade) || null;
+          const kd = lifelike ? AV.buildKidLive(THREE, i, look, grade) : AV.buildKid(THREE, i);
           kd.rotation.y = Math.PI; const k = new THREE.Group(); k.add(kd); k.userData.inner = kd; return k;
         } catch (e) { console.error('[theater] kid', e); }
       }
@@ -1627,7 +1629,7 @@
   }
   drawBoard(); paintControls();
   // Students pick how they look in their seat when they join.
-  if (window.BoardsyPeople && window.BoardsyPeople.picker) window.BoardsyPeople.picker($('#joinLooks'));
+  if (window.BoardsyPeople && window.BoardsyPeople.picker) window.BoardsyPeople.picker($('#joinLooks'), null, Number(profile.grade) || null);
 
   const joinCode = (qs.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const savedHost = loadJSON(sessionStorage, HOST_KEY);

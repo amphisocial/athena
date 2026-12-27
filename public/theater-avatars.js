@@ -31,7 +31,7 @@
   // a few quips said now and then between steps to keep it playful.
   const LIST = [
     { id: 'teacher-f', name: 'Ms. Lane', emoji: '👩‍🏫', kind: 'teacher', gender: 'f', accent: 'us', pitch: 1.05, rate: 1.0,
-      blurb: { en: 'Calm and clear, in a cardigan and a long skirt.', es: 'Tranquila y clara, con cárdigan y falda larga.', fr: 'Calme et claire, en gilet et jupe longue.' },
+      blurb: { en: 'Calm and clear, in a blouse and a knee-length skirt.', es: 'Tranquila y clara, con blusa y falda a la rodilla.', fr: 'Calme et claire, en chemisier et jupe aux genoux.' },
       lines: {
         en: { hello: "Hi, I'm Ms. Lane.", right: 'Yes, well done!', wrong: 'Not quite.', quips: ['Stay with me, this part is neat.', "You're doing great."] },
         es: { hello: 'Hola, soy la profesora Lane.', right: '¡Sí, muy bien!', wrong: 'No del todo.', quips: ['Sígueme, esta parte es genial.', 'Lo estás haciendo muy bien.'] },
@@ -150,7 +150,7 @@
   // from simple shapes, so nothing is downloaded. Built at life size (about 1.85
   // tall, feet at 0, facing the audience along +z).
   const LOOKS = {
-    'teacher-f': { build: 'f', skin: 0xf3d3b8, eyes: 0x5b7a99, top: 0xeef0f2, legs: 0x3b4f7a, shoes: 0x111827, hair: 0x5b3a1e, hairStyle: 'bob', skirt: true, longSkirt: true, lips: 0xc2415d },
+    'teacher-f': { build: 'f', skin: 0xf3d3b8, eyes: 0x5b7a99, top: 0x6b7fc4, legs: 0x1f2430, shoes: 0x2b1d14, hair: 0x8a4b26, hairStyle: 'long', skirt: true, lips: 0xc2415d },
     'teacher-m': { build: 'm', skin: 0xeac4a2, eyes: 0x4a6a8a, top: 0x4b5563, legs: 0x374151, shoes: 0x111827, shirt: 0xffffff, tie: 0xb91c1c, hair: 0x3b2a1e, hairStyle: 'short', lips: 0xb0675a, suit: true, stubble: true },
     'hero-f': { build: 'f', skin: 0xf0c8a4, eyes: 0x0f766e, top: 0x1e293b, legs: 0x1e293b, shoes: 0x0f172a, boots: true, gloves: 0x0f172a, belt: 0x14b8a6, zip: 0x2dd4bf, gadget: 0x22d3ee, hair: 0x3b2314, hairStyle: 'bun', lips: 0xb83a52 },
     'hero-m': { build: 'm', skin: 0xc68642, eyes: 0x3b2314, top: 0xfacc15, legs: 0x0f766e, shoes: 0xffffff, sleeves: 0x0f766e, belt: 0x0f766e, emblem: '↺', emblemColor: '#facc15', goggles: 0xf97316, hair: 0x231a12, hairStyle: 'swoop', lips: 0x7a4030 },
@@ -718,23 +718,27 @@
   // A seated classmate that becomes a lifelike child once the model has loaded.
   // Returns a group; group.userData.tick(t, dt) moves it.
   // look: a look's id ('kid-3') to dress this one as, or nothing for the i-th.
-  function buildKidLive(THREE, i, look) {
+  // grade: the class's grade, so classmates look that age (teenagers from grade 9).
+  function buildKidLive(THREE, i, look, grade) {
     const g = new THREE.Group(); const drawn = buildKid(THREE, i); g.add(drawn);
     const BP = typeof window !== 'undefined' ? window.BoardsyPeople : null;
     if (BP && BP.ready()) {
-      BP.kid(THREE, look || i, 'sit', { height: 1.95, hip: 0.12 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.tick = q.update; })
+      const h = BP.heightFor && grade ? BP.heightFor(grade) : 1.45;
+      const id = look && BP.ageLook ? BP.ageLook(look, grade) : look;
+      BP.kid(THREE, id || i, 'sit', { height: 1.95 * (h / 1.45), hip: 0.12, grade }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.tick = q.update; })
         .catch(() => {});
     }
     return g;
   }
   // A walking helper for the 3D world: the drawn walker until the lifelike child loads.
   // group.userData.walk(t, dt, speed) swings the legs either way.
-  function buildWalkerLive(THREE, i, top, look) {
+  function buildWalkerLive(THREE, i, top, look, grade) {
     const g = new THREE.Group(); const drawn = buildWalker(THREE, i, top); g.add(drawn);
     g.userData.walk = (t, dt, speed) => { const sw = Math.sin(t * 9) * 0.4 * speed; const ll = drawn.getObjectByName('legL'); const lr = drawn.getObjectByName('legR'); if (ll) ll.rotation.x = sw; if (lr) lr.rotation.x = -sw; };
     const BP = typeof window !== 'undefined' ? window.BoardsyPeople : null;
     if (BP && BP.ready()) {
-      BP.kid(THREE, look || i, 'walk', { height: 1.45 }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.walk = (t, dt, speed) => q.update(t, dt, speed); })
+      const id = look && BP.ageLook ? BP.ageLook(look, grade) : look;
+      BP.kid(THREE, id || i, 'walk', { height: BP.heightFor && grade ? BP.heightFor(grade) : 1.45, grade }).then((q) => { g.remove(drawn); g.add(q.group); g.userData.walk = (t, dt, speed) => q.update(t, dt, speed); })
         .catch(() => {});
     }
     return g;

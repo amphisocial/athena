@@ -821,6 +821,7 @@
     if (!ok(l)) return;
     try { localStorage.setItem(KEY, l); } catch (_) {}
     current = l;
+    if (typeof document !== 'undefined' && document.documentElement) { document.documentElement.lang = l; noBrowserTranslate(); }
   }
   function addButtons() {
     if (document.body.hasAttribute('data-no-home') || document.querySelector('.bx-home')) return;
@@ -849,8 +850,19 @@
     });
   }
 
+  // Once a language is picked here, the page is already in it: ask the browser not to
+  // translate it again (Safari and Chrome otherwise turn French back into odd English).
+  function noBrowserTranslate() {
+    const de = document.documentElement;
+    de.setAttribute('translate', 'no'); de.classList.add('notranslate');
+    if (document.head && !document.querySelector('meta[name="google"][content="notranslate"]')) {
+      const m = document.createElement('meta'); m.name = 'google'; m.content = 'notranslate'; document.head.appendChild(m);
+    }
+  }
   function start() {
     document.documentElement.lang = current;
+    let picked = false; try { picked = ok(localStorage.getItem(KEY)); } catch (_) {}
+    if (picked) noBrowserTranslate();
     addButtons();
     apply(document);
     watch();
