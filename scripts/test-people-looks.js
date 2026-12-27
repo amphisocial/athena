@@ -16,6 +16,9 @@ ok('with no saved pick, there is no look yet', P.mine() === '');
 const credits = fs.readFileSync(path.join(dir, 'CREDITS.md'), 'utf8');
 ok('every model is in the credits', P.LOOKS.every((l) => credits.includes(`${l.file}.glb`)));
 ok('the headscarf model is no longer used', !credits.includes('Female_Child_02'));
+ok('the woman teacher wears a long skirt and is built from Female_Adult_02', P.CAST['teacher-f'].skirt === 'long' && credits.includes('| teacher-f.glb | Adults/Female_Adult_02 |'));
+const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'people3d.js'), 'utf8');
+ok('the teacher aims the pointer stick at the board', /R\.aim\('RUpperArm', toward, point\)/.test(src) && /aim: new THREE\.Vector3\(3\.3, 1\.05, -2\.8\)/.test(src));
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
 console.log('all passed');

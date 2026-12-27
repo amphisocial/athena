@@ -9,13 +9,13 @@ classmates) are based on the **Microsoft Rocketbox Avatar Library**.
 Changes made for Boardsy: textures resized and recompressed, bone names shortened,
 meshes quantized and compressed with Meshopt. The costume pieces (capes, crown,
 tiara, shoulder guards, goggles, earpiece and wrist gadget) are our own and are drawn
-in code (public/people3d.js). The hero and villain characters are original to Boardsy.
+in code (public/people3d.js), and so is the teacher's long skirt. The hero and villain characters are original to Boardsy.
 The new colors on kid-3 and kid-5 are Boardsy's own (scripts/recolor-kid.py), and so
 are the skirts, which are drawn in code. The pictures in looks/ are renders of these files.
 
 | File | Built from (Assets/Avatars/...) |
 |---|---|
-| teacher-f.glb | Professions/Business_Female_01 |
+| teacher-f.glb | Adults/Female_Adult_02 |
 | teacher-m.glb | Professions/Business_Male_01 |
 | hero-f.glb | Adults/Female_Adult_07 |
 | hero-m.glb | Adults/Male_Adult_04 |
