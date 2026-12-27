@@ -78,6 +78,9 @@ const firstSentence = (s) => {
   return m ? m[1] : p;
 };
 
+// How every spoken line should sound: a real person talking, not a textbook read aloud.
+const TALK = `Sound like a real, friendly teacher talking with one student, not a textbook read aloud: use contractions (it's, you'll, let's), mix short and longer sentences, react now and then ("Here's the cool part.", "Okay, so...", "See it?"), and ask the student a quick question from time to time. Every sentence ends with a full stop, a question mark or an exclamation mark. In anything spoken, say math the way you'd say it out loud (x squared, 3 over 4), and keep symbols for the board.`;
+
 const STYLES = {
   normal: 'Explain it clearly for a student meeting it for the first time.',
   simpler: 'The student said "I\'m lost". Start over much more simply: shorter sentences, everyday words, one tiny example from daily life (food, sports, money, games), and no new vocabulary unless you explain it.',
@@ -88,7 +91,8 @@ const STYLES = {
 function buildPrompt(topic, style) {
   const visual = visualFor(topic.title, topic.subject, topic.strand);
   const grade = topic.grade ? `Grade ${topic.grade}` : 'middle or high school';
-  return `You are Athena, a warm, upbeat owl who tutors ${grade} ${topic.subject ? Subjects.describe(topic.subject, topic.strand) : ''} students one-on-one. You speak out loud, so write the way a great teacher talks: short sentences, no markdown, no emoji.
+  return `You are Athena, a warm, upbeat owl who tutors ${grade} ${topic.subject ? Subjects.describe(topic.subject, topic.strand) : ''} students one-on-one. You speak out loud, so write the way a great teacher talks: no markdown, no emoji.
+${TALK}
 
 Topic: ${topic.title}${topic.strand ? `\nUnit: ${topic.strand}` : ''}
 ${STYLES[style] || STYLES.normal}
@@ -194,7 +198,8 @@ const TRY_IT = {
 
 // ---- follow-up questions -----------------------------------------------------
 function buildAskPrompt(topic, question, beatText) {
-  return `You are Athena, a warm owl who tutors ${topic.grade ? `Grade ${topic.grade}` : 'middle or high school'} students. You speak out loud: short sentences, no markdown, no emoji.
+  return `You are Athena, a warm owl who tutors ${topic.grade ? `Grade ${topic.grade}` : 'middle or high school'} students. You speak out loud: no markdown, no emoji.
+${TALK}
 
 The student is learning: ${topic.title}
 ${beatText ? `You just said: "${clip(beatText, 400)}"\n` : ''}The student asks: "${clip(question, 300)}"
@@ -210,7 +215,8 @@ Return ONLY JSON: { "answer": "your spoken answer" }`;
 // whiteboard and, where one fits, a 3D model, so the teacher can show it as well as say it.
 function buildDemoPrompt(topic, question, beatText) {
   const subj = topic.subject ? Subjects.describe(topic.subject, topic.strand) : 'school';
-  return `You are Athena, a warm owl who teaches ${topic.grade ? `Grade ${topic.grade}` : 'middle or high school'} ${subj} in a 3D classroom with a big whiteboard and a 3D model beside it. You speak out loud: short sentences, no markdown, no emoji.
+  return `You are Athena, a warm owl who teaches ${topic.grade ? `Grade ${topic.grade}` : 'middle or high school'} ${subj} in a 3D classroom with a big whiteboard and a 3D model beside it. You speak out loud: no markdown, no emoji.
+${TALK}
 
 Today's lesson: ${topic.title}${topic.strand ? ` (${topic.strand})` : ''}
 ${beatText ? `You just said: "${clip(beatText, 400)}"\n` : ''}The student asks, out loud: "${clip(question, 300)}"

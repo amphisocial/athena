@@ -2,7 +2,9 @@
  * learn-avatar.js — Athena, the owl who explains things on /learn and /teach.
  *
  * Drawn in SVG and animated with CSS, so it costs nothing to run. Her voice is
- * the browser's own speech synthesis (no service, no key). While she speaks
+ * the browser's own speech synthesis, spoken a sentence at a time with pauses,
+ * rising questions and a pitch that moves (speech-text.js), or, when the site has
+ * one turned on, a lifelike AI voice made on the server (/api/tts). While she speaks
  * her beak moves; when the browser has no voice, or the student turned sound
  * off, she still "talks" for roughly as long as the line would take to read.
  *
@@ -12,7 +14,10 @@
  *   stop()                    stop talking
  *   setMuted(bool), isMuted()
  *   mood(name)                'happy' | 'think' | '' (eyes/brow pose)
- *   setStyle({ lang, prefer, gender, pitch, rate })   a voice for a stage character
+ *   setStyle({ lang, prefer, gender, pitch, rate, lilt, pause, neural, mood })
+ *                             a voice for a stage character: lilt is how much the pitch
+ *                             moves, pause stretches the quiet between sentences, neural
+ *                             and mood pick the lifelike voice and its manner
  *   hasLang('en-GB'), voiceInfo()                    what this device's voices can do
  *   mouth(t)                  how open the mouth is now (0..1), for lip movement
  */
@@ -73,6 +78,15 @@
   const enVoices = () => (synth ? synth.getVoices().filter((v) => new RegExp('^' + siteLang() + '(-|_|$)', 'i').test(v.lang)) : []);
   const sameLang = (v, lang) => String(v.lang).replace('_', '-').toLowerCase() === String(lang).toLowerCase();
 
+  // Voices that sound like a person rather than a machine, by the names devices give them.
+  const GOOD = /natural|neural|premium|enhanced|siri|online|wavenet|studio/i;
+  const BAD = /compact|espeak|robot|whisper|bad news|bells|boing|bubbles|cellos|zarvox|trinoids|albert|jester|organ|superstar|wobble|deranged|hysterical|bahh|good news|pipe/i;
+  // The best of a list: a natural-sounding voice, then one made on the device (quick to start).
+  function best(list) {
+    const ok = list.filter((v) => !BAD.test(v.name));
+    const pool = ok.length ? ok : list;
+    return pool.find((v) => GOOD.test(v.name)) || pool.find((v) => /google/i.test(v.name)) || pool.find((v) => v.localService) || pool[0];
+  }
   function pickVoice() {
     if (!synth) return null;
     const vs = enVoices();
@@ -84,14 +98,21 @@
       if (!pool.length) pool = vs;
       const want = style.gender === 'm' ? MALE : style.gender === 'f' ? FEMALE : null;
       const byGender = want ? pool.filter((v) => want.test(v.name)) : [];
-      const local = (list) => list.find((v) => v.localService) || list[0];
-      return local(byGender.length ? byGender : pool);
+      return best(byGender.length ? byGender : pool);
     }
     const prefer = {
       en: ['Samantha', 'Google US English', 'Microsoft Aria', 'Microsoft Jenny', 'Karen', 'Moira', 'Tessa', 'Serena'],
       es: ['Paulina', 'Mónica', 'Monica', 'Google español de Estados Unidos', 'Google español', 'Microsoft Dalia', 'Microsoft Sabina', 'Microsoft Elvira', 'Microsoft Helena'],
       fr: ['Amélie', 'Amelie', 'Audrey', 'Aurélie', 'Google français', 'Microsoft Denise', 'Microsoft Julie', 'Microsoft Hortense']
     }[siteLang()] || [];
+    // The device's most natural voices first (Siri, Premium, Enhanced and the newer
+    // "Natural" voices sound like a person), then the usual good ones.
+    for (const name of prefer) {
+      const v = vs.find((x) => x.name.indexOf(name) === 0 && GOOD.test(x.name));
+      if (v) return v;
+    }
+    const lifelike = vs.filter((v) => GOOD.test(v.name) && sameLang(v, siteSpeech()) && !MALE.test(v.name));
+    if (lifelike.length) return best(lifelike);
     for (const name of prefer) {
       const v = vs.find((x) => x.name.indexOf(name) === 0);
       if (v) return v;
@@ -113,7 +134,7 @@
   // How open the mouth is right now (0 to 1), timed to the words when the browser says where it is.
   let lastWord = 0;
   function mouth(t) {
-    if (!current) return 0;
+    if (!current || current.gap) return 0;
     const since = (performance.now() - lastWord) / 1000;
     const wobble = 0.55 + 0.45 * Math.sin(t * 17) * Math.sin(t * 5.3);
     if (since < 0.35) return Math.max(0.15, (1 - since / 0.35) * 0.9 + wobble * 0.25);
@@ -166,7 +187,7 @@
     unlocked = true;
     hideTapHint();
     // A silent sound puts the phone's audio in "playback" mode.
-    try { const a = new Audio(silentWavUrl()); a.setAttribute('playsinline', ''); const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+    try { const a = audioEl() || new Audio(); a.setAttribute('playsinline', ''); a.src = silentWavUrl(); const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
     if (synth) {
       try { synth.resume(); } catch (_) {}
       if (!voice) voice = pickVoice();
@@ -199,8 +220,10 @@
   function stop() {
     if (nudge) { clearInterval(nudge); nudge = null; }
     if (synth && (synth.speaking || synth.pending)) { try { synth.cancel(); } catch (_) {} }
+    if (player) { try { player.pause(); player.onended = null; player.onerror = null; } catch (_) {} }
     if (current) {
-      clearTimeout(current.timer);
+      clearTimeout(current.timer); clearTimeout(current.wait);
+      if (current.url) { try { URL.revokeObjectURL(current.url); } catch (_) {} }
       const r = current.resolve; current = null; r();
     }
     setTalking(false);
@@ -209,62 +232,172 @@
   // Roughly how long it takes to read a line, so silent mode still paces.
   const readMs = (text) => Math.min(9000, Math.max(1400, String(text).split(/\s+/).length * 260));
 
+  // ---- a lifelike AI voice, when the site has one turned on ----
+  // The server says whether it can make speech (GET /api/tts/status). Then English
+  // lines are spoken by that voice, a sentence at a time, the next one made while
+  // the current one plays. Anything that goes wrong falls back to the browser's voice.
+  const SP = () => window.BoardsySpeech;
+  let neural = null;          // null: not asked yet; false: off; true: on
+  let neuralFails = 0;
+  const NV = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
+  function askNeural() {
+    if (neural !== null || typeof fetch !== 'function' || !/^https?:$/.test(location.protocol)) { if (neural === null) neural = false; return; }
+    neural = false;
+    fetch('/api/tts/status', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).then((d) => { neural = Boolean(d && d.on); }).catch(() => {});
+  }
+  askNeural();
+  const neuralFor = () => neural === true && neuralFails < 3 && siteLang() === 'en' && !(style && style.lang && !/^en/i.test(style.lang));
+  let player = null;           // one audio element, woken by the first tap, reused for every line
+  function audioEl() {
+    if (!player && typeof Audio === 'function') { player = new Audio(); player.setAttribute('playsinline', ''); player.preload = 'auto'; }
+    return player;
+  }
+  function fetchClip(text) {
+    const v = style && NV.indexOf(style.neural) >= 0 ? style.neural : 'autumn';
+    const body = JSON.stringify({ text, voice: v, mood: (style && style.mood) || '' });
+    return fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body })
+      .then((r) => { if (!r.ok) throw new Error(`tts ${r.status}`); return r.blob(); })
+      .then((b) => URL.createObjectURL(b));
+  }
+
+  // The style a character speaks with: pitch and pace, how much the voice moves
+  // (lilt) and how long they pause between sentences.
+  const voiceShape = () => ({
+    pitch: style && style.pitch ? style.pitch : 1.08,
+    rate: style && style.rate ? style.rate : 1.0,
+    lilt: style && style.lilt != null ? style.lilt : 0.08,
+    pause: style && style.pause ? style.pause : 1
+  });
+
   function speak(text) {
     stop();
     const line = String((window.BoardsyI18n ? window.BoardsyI18n.tr(text) : text) || '').trim();
     if (!line) return Promise.resolve();
     return new Promise((resolve) => {
-      current = { resolve, timer: null };
+      current = { resolve, timer: null, gap: false };
+      const me = current;
       setTalking(true);
+      const alive = () => current === me;
       const finish = () => {
-        if (!current || current.resolve !== resolve) return;
-        clearTimeout(current.timer);
+        if (!alive()) return;
+        clearTimeout(me.timer); clearTimeout(me.wait);
+        if (me.url) { try { URL.revokeObjectURL(me.url); } catch (_) {} }
         current = null; setTalking(false); resolve();
       };
-      if (muted || !synth) {
+      if (muted || (!synth && !neuralFor())) {
         // No voice: animate the beak for a reading-length moment.
-        current.timer = setTimeout(finish, readMs(line));
+        me.timer = setTimeout(finish, readMs(line));
         return;
       }
-      const u = new SpeechSynthesisUtterance(line.replace(/√/g, ' square root of ').replace(/²/g, ' squared').replace(/³/g, ' cubed').replace(/−/g, ' minus '));
-      if (!voice) voice = pickVoice();
-      if (voice) u.voice = voice;
-      u.lang = (voice && voice.lang) || siteSpeech();
-      // With a man's character but only a woman's voice on the device (or the other way round), the pitch helps.
-      let pitch = style && style.pitch ? style.pitch : 1.1;
-      if (style && style.gender && voice) {
-        const vg = MALE.test(voice.name) ? 'm' : FEMALE.test(voice.name) ? 'f' : '';
-        if (style.gender === 'm' && vg !== 'm') pitch = Math.min(pitch, 0.7);
-        if (style.gender === 'f' && vg === 'm') pitch = Math.max(pitch, 1.35);
-      }
-      u.rate = style && style.rate ? style.rate : 1.0; u.pitch = Math.max(0.1, Math.min(2, pitch));
-      u.onboundary = () => { lastWord = performance.now(); };
+      const lang = siteLang();
+      const parts = SP() ? SP().chunks(line, lang) : [{ text: line, kind: 's', pause: 0, words: line.split(/\s+/).length }];
+      if (!parts.length) { finish(); return; }
+      const shape = voiceShape();
+      // Some browsers never say a line has ended; never leave the student waiting.
+      const guard = () => { clearTimeout(me.timer); me.timer = setTimeout(finish, readMs(line) * 2 + 4000 + parts.length * 600); };
+      guard();
+      let i = 0;
+      const next = () => {
+        if (!alive()) return;
+        me.gap = false;
+        if (i >= parts.length) { finish(); return; }
+        const k = i; i += 1;
+        const after = () => {
+          if (!alive()) return;
+          const pause = Math.round((parts[k].pause || 0) * shape.pause * (me.neural ? 0.6 : 1));
+          if (k >= parts.length - 1) { finish(); return; }
+          me.gap = true;
+          me.wait = setTimeout(next, pause);
+        };
+        if (me.neural) playNeural(k, after); else sayBrowser(k, after);
+      };
+
+      // ---- the browser's own voice, one piece at a time ----
       let started = false;
-      u.onstart = () => { started = true; if (blockedLine === line) blockedLine = null; hideTapHint(); };
-      u.onend = finish;
-      u.onerror = (e) => {
-        // Blocked until a tap: keep the line, show the hint, still pace the lesson.
-        if (e && (e.error === 'not-allowed' || e.error === 'audio-busy') && !unlocked) { blockedLine = line; showTapHint(); }
-        if (current && current.resolve === resolve) { clearTimeout(current.timer); current.timer = setTimeout(finish, started ? 0 : readMs(line)); }
+      const sayBrowser = (k, after) => {
+        if (!synth) { me.wait = setTimeout(after, readMs(parts[k].text)); return; }
+        const ch = parts[k];
+        const u = new SpeechSynthesisUtterance(ch.text);
+        if (!voice) voice = pickVoice();
+        if (voice) u.voice = voice;
+        u.lang = (voice && voice.lang) || siteSpeech();
+        // With a man's character but only a woman's voice on the device (or the other way round), the pitch helps.
+        const pr = SP() ? SP().prosody(ch, k, parts.length, shape) : { pitch: shape.pitch, rate: shape.rate };
+        let pitch = pr.pitch;
+        if (style && style.gender && voice) {
+          const vg = MALE.test(voice.name) ? 'm' : FEMALE.test(voice.name) ? 'f' : '';
+          if (style.gender === 'm' && vg !== 'm') pitch = Math.min(pitch, 0.78);
+          if (style.gender === 'f' && vg === 'm') pitch = Math.max(pitch, 1.3);
+        }
+        u.rate = pr.rate; u.pitch = Math.max(0.1, Math.min(2, pitch));
+        u.onboundary = () => { lastWord = performance.now(); };
+        let done = false;
+        const end = () => { if (done) return; done = true; after(); };
+        u.onstart = () => { started = true; lastWord = performance.now(); if (blockedLine === line) blockedLine = null; hideTapHint(); };
+        u.onend = end;
+        u.onerror = (e) => {
+          // Blocked until a tap: keep the line, show the hint, still pace the lesson.
+          if (e && (e.error === 'not-allowed' || e.error === 'audio-busy') && !unlocked) { blockedLine = line; showTapHint(); }
+          if (e && (e.error === 'interrupted' || e.error === 'canceled')) return;
+          if (!alive()) return;
+          if (!started) { clearTimeout(me.timer); me.timer = setTimeout(finish, readMs(line)); return; }
+          end();
+        };
+        const go = () => {
+          if (!alive()) return;
+          try { synth.speak(u); } catch (_) { finish(); return; }
+          if (needsNudge) { if (nudge) clearInterval(nudge); nudge = setInterval(() => { if (!synth.speaking) { clearInterval(nudge); nudge = null; return; } try { synth.pause(); synth.resume(); } catch (_) {} }, 10000); }
+        };
+        // After the first tap, say the line that was blocked, from where it stopped.
+        me.retry = () => { if (!alive() || started) return; guard(); go(); };
+        // Speaking straight after cancel() is dropped by Safari and Chrome; wait a moment.
+        if (synth.speaking || synth.pending) { try { synth.cancel(); } catch (_) {} setTimeout(go, 80); } else go();
       };
-      // Some browsers never fire onend; never leave the student waiting.
-      current.timer = setTimeout(finish, readMs(line) * 2 + 4000);
+
+      // ---- the lifelike voice: fetch each piece, play it, fetch the next meanwhile ----
+      const clips = [];
+      const clip = (k) => {
+        if (!clips[k]) {
+          const max = 190;
+          const pieces = SP() ? SP().fit(parts[k].text, max) : [parts[k].text.slice(0, max)];
+          clips[k] = Promise.all(pieces.map(fetchClip));
+          clips[k].catch(() => {});
+        }
+        return clips[k];
+      };
+      const playNeural = (k, after) => {
+        const el = audioEl();
+        clip(k).then((urls) => {
+          if (!alive()) { urls.forEach((u) => URL.revokeObjectURL(u)); return; }
+          if (k + 1 < parts.length) clip(k + 1);
+          let j = 0;
+          const one = () => {
+            if (!alive()) return;
+            if (j >= urls.length) { after(); return; }
+            const url = urls[j]; j += 1;
+            me.url = url;
+            el.onended = () => { URL.revokeObjectURL(url); me.url = null; one(); };
+            el.onerror = () => { URL.revokeObjectURL(url); me.url = null; fail(k, after); };
+            el.src = url;
+            const talkTick = setInterval(() => { if (!alive() || el.paused) { clearInterval(talkTick); return; } lastWord = performance.now(); }, 140);
+            const p = el.play();
+            if (p && p.catch) p.catch((e) => { clearInterval(talkTick); if (e && e.name === 'NotAllowedError' && !unlocked) { blockedLine = line; showTapHint(); } fail(k, after); });
+          };
+          one();
+        }).catch(() => fail(k, after));
+      };
+      // A piece the lifelike voice couldn't make: the browser's voice says the rest.
+      const fail = (k, after) => {
+        if (!alive()) return;
+        neuralFails += 1;
+        me.neural = false;
+        sayBrowser(k, after);
+      };
+
+      me.neural = neuralFor();
       // Before any tap, a phone may stay silent without saying why.
-      if (!unlocked) { blockedLine = line; setTimeout(() => { if (!started && blockedLine === line && current && current.resolve === resolve) showTapHint(); }, 1200); }
-      const go = () => {
-        if (!current || current.resolve !== resolve) return;
-        try { synth.speak(u); } catch (_) { finish(); return; }
-        if (needsNudge) { if (nudge) clearInterval(nudge); nudge = setInterval(() => { if (!synth.speaking) { clearInterval(nudge); nudge = null; return; } try { synth.pause(); synth.resume(); } catch (_) {} }, 10000); }
-      };
-      // After the first tap, say the line that was blocked, without skipping ahead.
-      current.retry = () => {
-        if (!current || current.resolve !== resolve || started) return;
-        clearTimeout(current.timer);
-        current.timer = setTimeout(finish, readMs(line) * 2 + 4000);
-        go();   // still inside the tap, which is what phones want
-      };
-      // Speaking straight after cancel() is dropped by Safari and Chrome; wait a moment.
-      if (synth.speaking || synth.pending) { try { synth.cancel(); } catch (_) {} setTimeout(go, 80); } else go();
+      if (!unlocked && !me.neural) { blockedLine = line; setTimeout(() => { if (!started && blockedLine === line && alive()) showTapHint(); }, 1200); }
+      next();
     });
   }
 

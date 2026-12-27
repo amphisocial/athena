@@ -117,7 +117,7 @@
     const ck = checkInfo();
     if (ck) {
       if (T.reveal) return revealText();
-      const opts = ck.choices.length ? ` ${ck.choices.map((c, i) => `${LETTERS[i]}: ${c}.`).join(' ')}` : '';
+      const opts = ck.choices.length ? ` ${ck.choices.map((c, i) => `${LETTERS[i]}, ${c}.`).join(' ')}` : '';
       return `Quick check. ${ck.q}${opts}`;
     }
     return '';
