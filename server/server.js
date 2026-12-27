@@ -1289,7 +1289,7 @@ app.post('/api/auth/register', (req, res) => {
   const password = String(req.body.password || '');
   const firstName = String(req.body.firstName || '').trim();
   const lastName = String(req.body.lastName || '').trim();
-  if (!email || !email.includes('@')) return res.status(400).json({ error: 'Enter a valid email address.' });
+  if (!email || !email.includes('@') || email.endsWith('@kids.boardsy.invalid')) return res.status(400).json({ error: 'Enter a valid email address.' });
   if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   if (!/\d/.test(password)) return res.status(400).json({ error: 'Password must include at least one number.' });
 
@@ -1322,12 +1322,14 @@ app.post('/api/auth/register', (req, res) => {
 });
 
 app.post('/api/auth/login', (req, res) => {
-  const email = normalizeEmail(req.body.email);
+  // Students under 13 sign in with a username, which has no '@'.
+  const typed = String(req.body.email || '').trim().toLowerCase();
+  const email = typed && !typed.includes('@') ? `${typed}@kids.boardsy.invalid` : normalizeEmail(req.body.email);
   const password = String(req.body.password || '');
   const store = readStore();
   const user = store.users.find((candidate) => candidate.email === email);
   if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
+    return res.status(401).json({ error: 'That email, username or password is wrong.' });
   }
   createSession(res, user.id);
   membership.reconcile(user).catch(() => {});
@@ -2910,16 +2912,22 @@ app.post('/api/admin/curriculum/backfill', requireUser, async (req, res) => {
 // shared link works without an account; uncached generations and follow-up
 // questions are rate-limited per IP so a public page can't run up AI costs.
 const tutor = require('./tutor');
-const tutorHits = new Map(); // ip -> [timestamps]
-function tutorAllowed(req, max) {
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
-  const now = Date.now();
-  const hits = (tutorHits.get(ip) || []).filter((t) => now - t < 60 * 60 * 1000);
-  if (hits.length >= max) { tutorHits.set(ip, hits); return false; }
-  hits.push(now); tutorHits.set(ip, hits);
-  if (tutorHits.size > 5000) tutorHits.delete(tutorHits.keys().next().value);
-  return true;
+// Per-IP hourly limits; each feature gets its own count.
+function makeLimiter() {
+  const seen = new Map(); // ip -> [timestamps]
+  return function allowed(req, max) {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+    const now = Date.now();
+    const hits = (seen.get(ip) || []).filter((t) => now - t < 60 * 60 * 1000);
+    if (hits.length >= max) { seen.set(ip, hits); return false; }
+    hits.push(now); seen.set(ip, hits);
+    if (seen.size > 5000) seen.delete(seen.keys().next().value);
+    return true;
+  };
 }
+const tutorAllowed = makeLimiter();
+const consentAllowed = makeLimiter();
+const homeworkAllowed = makeLimiter();
 const TUTOR_EXPLAIN_PER_HOUR = Number(process.env.TUTOR_EXPLAIN_PER_HOUR || 40);
 const TUTOR_ASK_PER_HOUR = Number(process.env.TUTOR_ASK_PER_HOUR || 30);
 // Site-wide budget on top of the per-IP limits, so the whole site stays inside
@@ -3056,6 +3064,185 @@ app.post('/api/practice/save', requireUser, async (req, res) => {
   } catch (e) {
     console.error('practice save failed:', e.message);
     res.status(500).json({ error: 'Could not save that. Try again.' });
+  }
+});
+
+// ---- Coins, badges and saved progress (account only) ----------------------
+// Signed-out students learn the same way; an account is what keeps coins,
+// badges, finished lessons and the streak (server/rewards.js).
+const rewards = require('./rewards');
+
+function progressUser(user) {
+  return { name: user.kid ? user.username : (user.firstName || user.email.split('@')[0]), kid: Boolean(user.kid) };
+}
+
+app.get('/api/progress', (req, res) => {
+  const user = getCurrentUser(req);
+  if (!user) return res.json({ signedIn: false });
+  res.json({ signedIn: true, user: progressUser(user), summary: rewards.summary(rewards.load(user)) });
+});
+
+// Record what a student just did: { items: [{ kind, ref }] }. Coins come from
+// the server's own table; the same thing counts once a day.
+app.post('/api/progress/earn', requireUser, (req, res) => {
+  const items = (Array.isArray(req.body && req.body.items) ? req.body.items : [req.body || {}]).slice(0, 40);
+  const store = readStore();
+  const user = store.users.find((u) => u.id === req.user.id);
+  if (!user) return res.status(401).json({ error: 'Please sign in first.' });
+  let progress = rewards.load(user);
+  let coins = 0;
+  const newBadges = [];
+  let summary = null;
+  items.forEach((it) => {
+    const r = rewards.earn(progress, String(it && it.kind || ''), it && it.ref);
+    progress = r.progress;
+    coins += r.coins;
+    newBadges.push(...r.newBadges);
+    summary = r.summary;
+  });
+  user.progress = progress;
+  user.updatedAt = nowIso();
+  writeStore(store);
+  res.json({ coins, newBadges, summary: summary || rewards.summary(progress) });
+});
+
+// ---- Parent consent for students under 13 (server/consent.js) -------------
+const consent = require('./consent');
+const KID_DOMAIN = 'kids.boardsy.invalid';
+const kidEmail = (username) => `${username}@${KID_DOMAIN}`;
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
+
+app.get('/consent', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'consent.html')));
+
+// The student's device asks for a parent's yes. Nothing is kept about the child yet.
+app.post('/api/consent/request', async (req, res) => {
+  if (!consentAllowed(req, 8)) return res.status(429).json({ error: 'Too many tries for now. Try again in a little while.' });
+  if (!process.env.SMTP_HOST) return res.status(503).json({ error: "We can't email grown-ups from this site yet. You can still learn without an account." });
+  try {
+    const r = await consent.request(db, { parentEmail: req.body && req.body.parentEmail, grade: req.body && req.body.grade });
+    const link = `${APP_BASE_URL}/consent?id=${encodeURIComponent(r.id)}&token=${encodeURIComponent(r.token)}`;
+    const mail = consent.email({ link, grade: req.body && req.body.grade });
+    const sent = await sendMail({ to: r.email, subject: mail.subject, text: mail.text, html: mail.html }).catch((e) => ({ sent: false, reason: e.message }));
+    if (sent && sent.sent === false) {
+      await consent.markDeleted(db, r.id).catch(() => {});
+      console.warn('consent email failed:', sent.reason);
+      return res.status(503).json({ error: "The email didn't send. Check the address and try again." });
+    }
+    res.json({ id: r.id, key: r.key });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong. Try again.' });
+  }
+});
+
+app.get('/api/consent/status', async (req, res) => {
+  const s = await consent.status(db, req.query.id, req.query.key).catch(() => null);
+  if (!s) return res.status(404).json({ error: 'Not found.' });
+  res.json(s);
+});
+
+// The parent's page: what the request is and, once made, the child's account.
+function kidOf(row) {
+  if (!row || !row.child_user_id) return null;
+  return readStore().users.find((u) => u.id === row.child_user_id) || null;
+}
+app.get('/api/consent/parent', async (req, res) => {
+  const row = await consent.forParent(db, req.query.id, req.query.token).catch(() => null);
+  if (!row) return res.status(404).json({ error: "This link isn't valid. Ask your child to send a new request." });
+  const kid = kidOf(row);
+  const s = kid ? rewards.summary(rewards.load(kid)) : null;
+  res.json({
+    status: row.status, grade: row.grade, requestedAt: row.created_at,
+    child: kid ? { username: kid.username, createdAt: kid.createdAt, coins: s.coins, lessons: s.lessons, badges: s.badges.filter((b) => b.earned).map((b) => b.name) } : null,
+  });
+});
+
+app.post('/api/consent/parent', async (req, res) => {
+  const b = req.body || {};
+  if (b.approve && b.iAmParent !== true) return res.status(400).json({ error: 'Please confirm you are the parent or guardian.' });
+  const row = await consent.decide(db, b.id, b.token, Boolean(b.approve)).catch(() => null);
+  if (!row) return res.status(404).json({ error: "This link isn't valid." });
+  // Saying no later also removes an account already made.
+  if (!b.approve) deleteKid(row);
+  res.json({ status: row.status });
+});
+
+function deleteKid(row) {
+  const kid = kidOf(row);
+  if (!kid) return false;
+  const store = readStore();
+  store.users = store.users.filter((u) => u.id !== kid.id);
+  store.sessions = store.sessions.filter((s) => s.userId !== kid.id);
+  writeStore(store);
+  return true;
+}
+
+app.post('/api/consent/parent/delete', async (req, res) => {
+  const b = req.body || {};
+  const row = await consent.forParent(db, b.id, b.token).catch(() => null);
+  if (!row) return res.status(404).json({ error: "This link isn't valid." });
+  deleteKid(row);
+  await consent.markDeleted(db, row.id);
+  res.json({ status: 'deleted' });
+});
+
+// After the parent's yes, the student's device makes the account: a username
+// and a password, no email.
+app.post('/api/kids/register', async (req, res) => {
+  const b = req.body || {};
+  const username = String(b.username || '').trim().toLowerCase();
+  const password = String(b.password || '');
+  if (!USERNAME_RE.test(username)) return res.status(400).json({ error: 'Pick a username of 3 to 20 letters, numbers or _.' });
+  if (password.length < 8 || !/\d/.test(password)) return res.status(400).json({ error: 'Your password needs 8 or more characters and a number.' });
+  const c = await consent.claim(db, b.id, b.key).catch(() => ({ error: 'not-found' }));
+  if (c.error === 'not-approved') return res.status(403).json({ error: "Your grown-up hasn't said yes yet." });
+  if (c.error) return res.status(404).json({ error: 'This request has ended. Ask your grown-up again.' });
+  const store = readStore();
+  const email = kidEmail(username);
+  if (store.users.some((u) => u.email === email)) return res.status(409).json({ error: 'That username is taken. Try another.' });
+  const user = {
+    id: id('usr'), email, username, kid: true, consentId: c.row.id, firstName: username, lastName: '',
+    passwordHash: hashPassword(password), provider: 'kid', plan: 'free', subscriptionStatus: 'free',
+    grade: c.row.grade || null, createdAt: nowIso(), updatedAt: nowIso(),
+  };
+  store.users.push(user);
+  writeStore(store);
+  await consent.attach(db, c.row.id, user.id);
+  createSession(res, user.id);
+  res.json({ user: progressUser(user) });
+});
+
+// ---- Snap my homework (server/homework.js) ---------------------------------
+// The photo goes to the site's AI provider to read the questions and guess the
+// topic, then we match that to our curriculum. The photo is never stored.
+const homework = require('./homework');
+let curriculumRows = null;
+app.post('/api/homework/read', async (req, res) => {
+  const image = String((req.body && req.body.image) || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 1800000) return res.status(400).json({ error: 'That photo did not come through. Try another one.' });
+  if (!hasAIKey()) return res.status(503).json({ error: "Homework photos aren't switched on yet." });
+  if (!homeworkAllowed(req, Number(process.env.HOMEWORK_PER_HOUR || 15)) || !tutorBudgetLeft()) return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
+  try {
+    tutorCalls.push(Date.now());
+    const text = await askVisionAI({ instructions: homework.PROMPT, imageDataUrl: image });
+    const read = homework.sanitize(safeJsonFromText(String(text).replace(/<think>[\s\S]*?<\/think>/g, '')));
+    if (read.unreadable) return res.json({ unreadable: true });
+    read.problems = read.problems.map((p) => plainMathReply(p));
+    if (!curriculumRows) curriculumRows = curriculum.__test.buildRows();
+    const topics = homework.match(curriculumRows, read, req.body.grade);
+    let earned = null;
+    const user = getCurrentUser(req);
+    if (user && topics.length) {
+      const store = readStore();
+      const u = store.users.find((x) => x.id === user.id);
+      const r = rewards.earn(rewards.load(u), 'homework', topics[0].id);
+      u.progress = r.progress;
+      writeStore(store);
+      earned = { coins: r.coins, newBadges: r.newBadges, summary: r.summary };
+    }
+    res.json({ subject: read.subject, grade: read.grade, topicGuess: read.topic, problems: read.problems, topics, earned });
+  } catch (e) {
+    console.warn('homework read failed:', e.message);
+    res.status(502).json({ error: "Athena couldn't read that photo. Try again with the page flat and in good light." });
   }
 });
 
@@ -3652,6 +3839,7 @@ httpServer.on('upgrade', (req, socket, head) => {
 // BEFORE we start accepting requests, so the first request sees real data.
 db.init()
   .then(() => curriculum.ensureAndSeed(db))
+  .then(() => require('./consent').ensure(db))
   .then(() => {
     httpServer.listen(PORT, () => {
       console.log(`Boardsy running on ${PORT} (Postgres-backed)`);

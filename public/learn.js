@@ -305,6 +305,7 @@
   function finish() {
     Owl.stop();
     markDone(T.id);
+    if (window.BoardsyRewards) window.BoardsyRewards.earn('lesson', T.id);
     $('#checkCard').hidden = true;
     $('#controls').hidden = true;
     $('#doneCard').hidden = false;
@@ -442,7 +443,14 @@
       if (!flat.length && P.grade) {
         try { const d = await API.topics(P.grade, P.subject); flat = []; (d.strands || []).forEach((s) => s.topics.forEach((x) => flat.push(Object.assign({ strand: s.strand }, x)))); } catch (_) {}
       }
-      openTopic(t, { noPush: true });
+      // ?ask= comes from a homework photo: ask Athena that question once the lesson is up.
+      const ask = new URLSearchParams(location.search).get('ask');
+      if (ask) history.replaceState(history.state, '', `/learn?t=${encodeURIComponent(t)}${present ? '&present=1' : ''}`);
+      await openTopic(t, { noPush: true });
+      if (ask && T.id === t) {
+        $('#askInput').value = ask.slice(0, 500);
+        if ($('#askForm').requestSubmit) $('#askForm').requestSubmit(); else onAsk(new Event('submit'));
+      }
     } else {
       loadHome();
     }

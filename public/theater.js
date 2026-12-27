@@ -425,6 +425,8 @@
     T.answer = null;
     T.reveal = false;
     T.pick = null;
+    // Reaching the end of a lesson earns coins (signed in only).
+    if (T.step === lastStep() && T.topic && window.BoardsyRewards) window.BoardsyRewards.earn('theater', T.topic.id);
     drawBoard(); capForStep(); paintControls();
     if (T.playing) speakStep(); else hush();
     share();
@@ -1640,7 +1642,13 @@
     // Came back to a live class this tab was running.
     startHost({ code: savedHost.code, token: savedHost.token });
   } else if (t) {
-    loadTopic(t).then((ok) => { if (ok && qs.get('live') === '1') { paintLive(); openSheet('#liveSheet'); } });
+    // ?ask= comes from a homework photo: Athena works that question out on the stage.
+    const ask = qs.get('ask');
+    if (ask && history.replaceState) history.replaceState(history.state, '', location.pathname + location.search.replace(/([?&])ask=[^&]*(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, ''));
+    loadTopic(t).then((ok) => {
+      if (ok && qs.get('live') === '1') { paintLive(); openSheet('#liveSheet'); }
+      if (ok && ask) askAthena(ask.slice(0, 500));
+    });
   } else {
     openTopics();
   }

@@ -116,7 +116,41 @@
     $('#homeView .lx-seg').innerHTML = SUBJ.forGrade(P.grade).map((s) =>
       `<button role="tab" type="button" data-subject="${s}" aria-selected="${s === P.subject}">${esc(SUBJ.label(s))}</button>`).join('');
     paintQuick();
+    paintMe();
     paintTopics();
+  }
+
+  // ---- coins, level and badges (account only) --------------------------------
+  const R = window.BoardsyRewards;
+  function paintMe() {
+    const box = $('#meCard');
+    if (!R || !P || P.role === 'teacher') { box.hidden = true; return; }
+    const st = R.state();
+    if (st.signedIn && st.summary) {
+      const s = st.summary;
+      const pct = Math.round(((s.coins % 100) / 100) * 100);
+      box.innerHTML = `<div class="st-me-top"><span class="st-me-coin" aria-hidden="true">🪙</span><b>${s.coins} coins</b><span>Level ${s.level}</span>${s.streak > 1 ? `<span>🔥 ${s.streak} days</span>` : ''}<button type="button" class="st-me-out" id="meOut">Sign out ${esc(st.user ? st.user.name : '')}</button></div>
+        <div class="st-me-bar" aria-hidden="true"><i style="width:${pct}%"></i></div><small>${s.nextLevelAt - s.coins} coins to level ${s.level + 1}</small>
+        <div class="st-badges">${s.badges.map((b) => `<button type="button" class="st-badge${b.earned ? '' : ' off'}" title="${esc(b.name)}: ${esc(b.how)}" aria-label="${esc(b.name)}${b.earned ? ', earned' : ', not yet'}" data-badge="${esc(b.id)}">${b.icon}</button>`).join('')}</div>`;
+      $('#meOut').addEventListener('click', () => window.BoardsyAccount && window.BoardsyAccount.signOut());
+      box.querySelectorAll('[data-badge]').forEach((b) => b.addEventListener('click', () => {
+        const x = s.badges.find((y) => y.id === b.dataset.badge);
+        if (x) R.toast(`<span class="bz-ico">${x.icon}</span><span>${esc(x.name)}<small>${x.earned ? 'Earned!' : esc(x.how)}</small></span>`);
+      }));
+    } else {
+      const waiting = window.BoardsyAccount && window.BoardsyAccount.pending();
+      box.innerHTML = `<div class="st-me-save"><p><b>${waiting ? 'Waiting for your grown-up' : 'Collect coins and badges'}</b>${waiting ? 'Once they say yes, pick your username.' : 'Make a free account to save your progress.'}</p><button type="button" class="lx-btn" data-account="${waiting ? 'signup' : 'choose'}">${waiting ? 'Check' : 'Save my progress'}</button></div>`;
+    }
+    box.hidden = false;
+    paintDone();
+  }
+
+  // Lessons finished on any device show a tick.
+  function paintDone() {
+    const st = R && R.state();
+    const done = Object.assign({}, (st && st.summary && st.summary.done) || {});
+    try { Object.assign(done, (JSON.parse(localStorage.getItem(LEARN_KEY) || '{}') || {}).done || {}); } catch (_) {}
+    $$('#topicList .st-topic').forEach((b) => b.classList.toggle('is-done', Boolean(done[b.dataset.id])));
   }
 
   function paintQuick() {
@@ -127,12 +161,14 @@
         <a class="is-main" href="/learn"><b>Learn today's idea with Athena</b><small>${P.subject === 'ap' ? 'The owl explains one AP unit at a time' : `The owl explains one ${subj} topic at a time`}</small></a>
         <a href="/world#${new URLSearchParams({ grade: P.grade, subject: P.subject }).toString()}"><b>🎮 Game mode</b><small>Walk the 3D school to your topics</small></a>
         <button type="button" data-multi="test"><b>Timed test</b><small>Pick topics you've covered</small></button>
-        <button type="button" data-multi="questions"><b>Quiz me</b><small>Mixed questions, no clock</small></button>`;
+        <button type="button" data-multi="questions"><b>Quiz me</b><small>Mixed questions, no clock</small></button>
+        <button type="button" data-snap><b>📸 Snap my homework</b><small>Jump straight into that topic</small></button>`;
     } else if (P.role === 'parent') {
       q.innerHTML = `
         <button type="button" class="is-main" data-multi="questions"><b>Practice from this year's topics</b><small>Pick topics, get easy, medium and hard questions</small></button>
         <button type="button" data-multi="word"><b>Word problems</b><small>Real-life problems with steps</small></button>
-        <button type="button" data-multi="test"><b>Printable test</b><small>Print it or save as PDF</small></button>`;
+        <button type="button" data-multi="test"><b>Printable test</b><small>Print it or save as PDF</small></button>
+        <button type="button" data-snap><b>📸 Snap homework</b><small>Help with tonight's questions</small></button>`;
     } else {
       q.innerHTML = `
         <button type="button" class="is-main" data-multi="test"><b>Make a test from several topics</b><small>Print, save as PDF, or save to your library to share</small></button>
@@ -166,6 +202,7 @@
     const byId = {};
     strands.forEach((s) => s.topics.forEach((t) => { byId[t.id] = Object.assign({ strand: s.strand }, t); }));
     $$('#topicList .st-topic').forEach((b) => b.addEventListener('click', () => openSheet(byId[b.dataset.id])));
+    paintDone();
   }
 
   // ---- topic sheet: a few big buttons per role -----------------------------------
@@ -279,6 +316,11 @@
     $('#multiGo').addEventListener('click', goMulti);
     // Skipping still counts as a visit, so the full site doesn't send them back here.
     $('#skipLink').addEventListener('click', () => { if (!P) store({ skipped: true, at: Date.now() }); });
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-account]');
+      if (a && window.BoardsyAccount) { e.preventDefault(); window.BoardsyAccount.open(a.dataset.account); }
+    });
+    if (R) R.on(() => { if (!$('#homeView').hidden) paintMe(); });
   }
 
   wire();
@@ -298,4 +340,5 @@
       if (hasGrades) askSubject(); else if (P.role === 'student') askMode(); else askGrade();
     } else askRole();
   } else if (hasGrades && !wantsChange) home(); else askRole();
+  if (qs.get('account') === '1' && window.BoardsyAccount) window.BoardsyAccount.open('choose');
 })();
