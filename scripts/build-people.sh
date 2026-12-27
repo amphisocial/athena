@@ -9,10 +9,14 @@ OUT="$HERE/../public/people3d"
 WORK=${WORK:-/tmp/rb}
 TOOLS=${TOOLS:-$HERE}
 SRC=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars
-CAST="teacher-f:Adults/Female_Adult_02 teacher-m:Professions/Business_Male_01
+# High school students (teen-*) are the youngest-looking grown-up avatars, drawn smaller.
+# Set CAST to rebuild only some: CAST="teen-1:Adults/Female_Adult_17" scripts/build-people.sh
+CAST=${CAST:-"teacher-f:Adults/Female_Adult_15 teacher-m:Professions/Business_Male_01
   hero-f:Adults/Female_Adult_07 hero-m:Adults/Male_Adult_04 giant:Adults/Male_Adult_05
   villain-f:Adults/Female_Adult_03 villain-m:Adults/Male_Adult_03
-  kid-1:Children/Female_Child_01 kid-2:Children/Male_Child_01 kid-4:Children/Male_Child_02"
+  kid-1:Children/Female_Child_01 kid-2:Children/Male_Child_01 kid-4:Children/Male_Child_02
+  teen-1:Adults/Female_Adult_17 teen-2:Adults/Male_Adult_16 teen-3:Adults/Female_Adult_11
+  teen-4:Adults/Male_Adult_10 teen-5:Adults/Female_Adult_01 teen-6:Adults/Male_Adult_08"}
 # kid-3 and kid-5 are Female_Child_01 in new clothes: see scripts/recolor-kid.py.
 for pair in $CAST; do
   name=${pair%%:*}; path=${pair#*:}; N=$(basename "$path"); D="$WORK/$N"
@@ -36,5 +40,5 @@ for n, ext, sz in [('body_color','jpg',512),('head_color','jpg',512),('opacity_c
     os.remove(f)
 PY
   (cd "$D" && "$TOOLS/node_modules/fbx2gltf/bin/Linux/FBX2glTF" --binary -i src.fbx -o raw >/dev/null)
-  (cd "$TOOLS" && node "$HERE/build-avatar.mjs" "$D" "$ID" "$OUT/$name.glb")
+  (cd "$TOOLS" && cp "$HERE/build-avatar.mjs" ./.build-avatar.mjs && node ./.build-avatar.mjs "$D" "$ID" "$OUT/$name.glb")
 done

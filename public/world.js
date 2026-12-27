@@ -163,9 +163,11 @@
   // The hallway crowd: girls in skirts, boys in everyday clothes.
   const HALL_CAST = ['kid-3', 'kid-2', 'kid-5', 'kid-4'];
   let castTurn = 0;
-  function makeHelper(color, i, look) {
+  // In a grade's hall the students are that age: children in grades 5 to 8,
+  // teenagers in high school. In the main hall they are a mix.
+  function makeHelper(color, i, look, grade) {
     const AV = window.TheaterAvatars;
-    if (AV && AV.buildWalkerLive) { try { return AV.buildWalkerLive(THREE, i * 7 + 3, color, look); } catch (e) { console.error('[world] helper', e); } }
+    if (AV && AV.buildWalkerLive) { try { return AV.buildWalkerLive(THREE, i * 7 + 3, color, look, grade); } catch (e) { console.error('[world] helper', e); } }
     if (AV && AV.buildWalker) { try { return AV.buildWalker(THREE, i * 7 + 3, color); } catch (e) { console.error('[world] helper', e); } }
     const h = new THREE.Group();
     const m = (c) => new THREE.MeshLambertMaterial({ color: c });
@@ -190,7 +192,9 @@
     const BP = window.BoardsyPeople; const AV = window.TheaterAvatars;
     const look = BP && BP.mine ? BP.mine() : '';
     if (!look || !AV || !AV.buildWalkerLive) return null;
-    try { const f = AV.buildWalkerLive(THREE, 11, 0x2563eb, look); f.userData.isSelf = true; return f; } catch (e) { console.error('[world] self', e); return null; }
+    // You look your own grade's age wherever you walk.
+    const g = (where && where.grade) || profileGrade();
+    try { const f = AV.buildWalkerLive(THREE, 11, 0x2563eb, look, g); f.userData.isSelf = true; return f; } catch (e) { console.error('[world] self', e); return null; }
   }
   function swapSelf() {
     if (!world) return;
@@ -415,7 +419,8 @@
     s.add(owl);
     castTurn += 1;
     const helpers = [0xf97316, 0x8b5cf6, 0x0ea5e9].map((c, i) => {
-      const h = makeHelper(c, i, HALL_CAST[(castTurn + i) % HALL_CAST.length]);
+      const hallGrade = where.grade || (i === 1 ? 10 : 6);
+      const h = makeHelper(c, i, HALL_CAST[(castTurn + i) % HALL_CAST.length], hallGrade);
       h.position.set(i ? 1 : -1, 0, 3 + i * 2);
       s.add(h);
       return { mesh: h, target: null, wait: 1 + i * 1.5, alpha: 1 };
@@ -565,7 +570,7 @@
   $('#doorsBtn').addEventListener('click', () => { const d = $('#doorSheet'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); });
   $('#lookBtn').addEventListener('click', () => {
     const BP = window.BoardsyPeople;
-    if (BP && BP.picker) BP.picker($('#lookList'), swapSelf);
+    if (BP && BP.picker) BP.picker($('#lookList'), swapSelf, (where && where.grade) || profileGrade());
     const d = $('#lookSheet'); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   });
 

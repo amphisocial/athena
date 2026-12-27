@@ -102,8 +102,9 @@ function attachTheaterWebSocket(httpServer, deps) {
   const toStudents = (room, obj) => room.students.forEach((c) => send(c.ws, obj));
   const toAll = (room, obj) => { if (room.host) send(room.host.ws, obj); toStudents(room, obj); };
   const seatsOf = (room) => [...room.students.values()].map((c) => c.seat);
-  // Each student's look ('kid-1' to 'kid-5'), by seat, so everyone sees them as they picked.
-  const LOOK_RE = /^kid-[1-5]$/;
+  // Each student's look ('kid-1' to 'kid-5', or 'teen-1' to 'teen-6' in high school), by seat,
+  // so everyone sees them as they picked.
+  const LOOK_RE = /^(kid-[1-5]|teen-[1-6])$/;
   const looksOf = (room) => { const o = {}; room.students.forEach((c) => { if (c.look) o[c.seat] = c.look; }); return o; };
 
   function presence(room) {
