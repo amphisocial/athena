@@ -196,7 +196,7 @@ function buildAskPrompt(topic, question, beatText) {
 The student is learning: ${topic.title}
 ${beatText ? `You just said: "${clip(beatText, 400)}"\n` : ''}The student asks: "${clip(question, 300)}"
 
-Answer in at most 70 words, accurately, at their level, with a tiny example if it helps. If the question is not about this topic or school learning, or is unsafe or personal, kindly say you can only help with ${topic.title.toLowerCase()} right now.
+Answer in at most 70 words, accurately, at their level, with a tiny example if it helps. Answer any question about a school subject, even when it is a different subject or topic from this lesson. Only if the question is not about school learning at all, or is unsafe or personal, kindly say you can help with school subjects.
 
 Return ONLY JSON: { "answer": "your spoken answer" }`;
 }
@@ -212,7 +212,8 @@ function buildDemoPrompt(topic, question, beatText) {
 Today's lesson: ${topic.title}${topic.strand ? ` (${topic.strand})` : ''}
 ${beatText ? `You just said: "${clip(beatText, 400)}"\n` : ''}The student asks, out loud: "${clip(question, 300)}"
 
-If the question is about ${subj} or another school subject, answer it fully, even when it is not today's lesson: teach it, step by step, at their level, with real numbers. If it is not about school learning, or it is unsafe or personal, kindly say so in "answer" and give no steps.
+Answer ANY question about a school subject: math, biology, chemistry, physics, earth and space science, health and the human body, history, geography, civics, economics, English, reading, writing, computer science and AP courses. It does NOT have to be about ${subj} or today's lesson: a question about the heart during an algebra lesson is a good question, so teach it fully. Never refuse a question just because it is a different subject or topic. Teach it step by step, at their level, with real numbers and examples.
+Only when the question is not about school learning at all (for example sports scores, gossip or games), or it is unsafe or personal, kindly say so in "answer" and give no steps.
 
 Return ONLY JSON, exactly this shape:
 {

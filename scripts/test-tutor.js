@@ -105,7 +105,7 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
       { say: 'So the heart is two pumps side by side, beating together.', board: 'Two pumps' }
     ] }); };
   const dm = await tutor.demo(quad, 'how does the heart pump blood?', { callAI: demoAI });
-  ok('the demo prompt answers any school subject, even off today\'s topic', /even when it is not today's lesson/.test(seen) && seen.includes('how does the heart pump blood?'));
+  ok('the demo prompt answers any school subject, even off today\'s topic', /Never refuse a question just because it is a different subject/.test(seen) && seen.includes('how does the heart pump blood?'));
   ok('a demonstration has an answer, a short title and steps', dm && dm.answer.startsWith('Your heart') && dm.about === 'How the heart pumps' && dm.steps.length === 3);
   ok('a step keeps a model that fits it, and drops one that does not', dm && dm.steps[0].model && dm.steps[0].model.type === 'organ' && !dm.steps[1].model);
   const plainDemo = await tutor.demo(quad, 'why?', { callAI: async () => 'Just words.' });
