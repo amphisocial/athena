@@ -94,6 +94,26 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   let threw = false; try { await tutor.ask(quad, '   ', { callAI: ai }); } catch (_) { threw = true; }
   ok('empty question is refused', threw);
 
+  console.log('\nask with a demonstration (spoken questions, even off today\'s topic)');
+  let seen = '';
+  const demoAI = async (prompt) => { seen = prompt; return JSON.stringify({
+    answer: 'Your heart is a pump with four rooms.', about: 'How the heart pumps',
+    steps: [
+      { say: 'Blood comes back from the body into the right atrium.', board: 'Right atrium', model: { type: 'organ', organ: 'heart', label: 'right atrium' } },
+      { say: 'The left ventricle pushes blood out to the whole body.', board: 'Left ventricle', model: { type: 'graph', expr: 'x^2' } },
+      { say: 'ok', board: 'too short' },
+      { say: 'So the heart is two pumps side by side, beating together.', board: 'Two pumps' }
+    ] }); };
+  const dm = await tutor.demo(quad, 'how does the heart pump blood?', { callAI: demoAI });
+  ok('the demo prompt answers any school subject, even off today\'s topic', /even when it is not today's lesson/.test(seen) && seen.includes('how does the heart pump blood?'));
+  ok('a demonstration has an answer, a short title and steps', dm && dm.answer.startsWith('Your heart') && dm.about === 'How the heart pumps' && dm.steps.length === 3);
+  ok('a step keeps a model that fits it, and drops one that does not', dm && dm.steps[0].model && dm.steps[0].model.type === 'organ' && !dm.steps[1].model);
+  const plainDemo = await tutor.demo(quad, 'why?', { callAI: async () => 'Just words.' });
+  ok('a plain-text reply still answers, with no steps', plainDemo && plainDemo.answer === 'Just words.' && plainDemo.steps.length === 0);
+  ok('no AI -> null for a demonstration', (await tutor.demo(quad, 'why?', {})) === null);
+  const big = tutor.normalizeDemo({ answer: 'x'.repeat(900), about: 'y'.repeat(200), steps: Array.from({ length: 9 }, (_, i) => ({ say: `Step number ${i} says this.`, board: 'b'.repeat(300) })) }, quad, 'q');
+  ok('a demonstration is clipped: answer, title, at most 5 steps, short board lines', big.answer.length <= 320 && big.about.length <= 60 && big.steps.length <= 5 && big.steps.every((st) => st.board.length <= 80));
+
   console.log('\npages reference only elements that exist');
   const root = path.join(__dirname, '..', 'public');
   const pairs = [['learn.html', 'learn.js'], ['teach.html', 'teach.js']];
@@ -272,6 +292,13 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
     && ['TMod.specFor', 'function stepModel', 'scene3d.stepModel()', 'prop.sway'].every((x) => th.includes(x)) && !th.includes("'cubes'") && !/eval\(|new Function/.test(th + tm));
   const tutorSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'tutor.js'), 'utf8');
   ok('AI lessons may name a model per step, and only real models that fit the step are kept', tutorSrc.includes('Models.PROMPT') && tutorSrc.includes('Models.sanitize') && tutorSrc.includes('Models.relevant'));
+  // Talking to the teacher: the microphone, the answer played on the board and model, and live replies.
+  const thHtml = pub('theater.html');
+  ok('students can ask out loud with the microphone, pick the AI or their teacher, and keep talking', ['id="micBtn"', 'id="askTo"', 'id="keepTalking"', '/voice-in.js'].every((x) => thHtml.includes(x))
+    && ['function openTalk', 'function startListening', 'function submitQuestion', 'BoardsyVoice'].every((x) => th.includes(x)));
+  ok('an answer is shown step by step on the board and the 3D model', ['demo: true', 'function playAnswer', 'ansSteps()'].every((x) => th.includes(x)) && tm.includes('A.steps') && /req\.body\.demo/.test(server));
+  ok("in a live class the teacher can answer out loud, and the stage teacher's answer plays for everyone", ["type: 'reply'", "type: 'answer'", 'function showSharedAnswer', 'function showReply', 'data-replyhand'].every((x) => th.includes(x)));
+  ok('the Learn page can ask out loud too', pub('learn.html').includes('id="micBtn"') && pub('learn.html').includes('/voice-in.js') && pub('learn.js').includes('BoardsyVoice'));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

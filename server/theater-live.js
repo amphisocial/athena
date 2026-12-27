@@ -5,7 +5,10 @@
  * The host drives the lesson: which step Athena is on, whether she is
  * playing, and pen marks on the big whiteboard. Every device loads the same
  * lesson from /api/tutor/explain itself and Athena speaks on each device, so
- * the room only carries small state messages, never free text from the host.
+ * the room mostly carries small state messages. Two kinds carry text: the
+ * host's spoken reply to a student's question (turned into text on the host's
+ * device), and an answer the stage teacher gave on the host's device, which
+ * every student then sees on the board. Both are clipped and stripped here.
  *
  * Privacy, as in lesson-live.js: student names go to the host only. Other
  * students see a head count and filled seats.
@@ -14,11 +17,15 @@
  *                    { type:'stroke', beat, color, pts:[[x,y],...] }  (0..1 board coords)
  *                    { type:'clear', beat }
  *                    { type:'kick', id }   { type:'end' }
+ *                    { type:'reply', to, text }   (to: a student id, or 'all')
+ *                    { type:'answer', q, a, about, steps:[{say, board, model}], from }
  * Student -> server: { type:'hand', text }   { type:'react', emoji }
  * Server -> all:     { type:'sync', role, code, topic, state, strokes, count, seats, seat }
  *                    { type:'state', ... } { type:'stroke', ... } { type:'clear', beat }
  *                    { type:'presence', count, seats, looks, roster? }   (roster to host only; looks: seat -> look id)
  *                    { type:'react', emoji } { type:'ended' } { type:'kicked' }
+ *                    { type:'answer', q, a, about, steps, from }   (from: 'A classmate' or '', never a name)
+ * Server -> student: { type:'reply', text }
  * Server -> host:    { type:'hand', id, name, text }
  */
 const crypto = require('crypto');
@@ -45,6 +52,38 @@ function newCode(rooms) {
 
 function cleanName(s) {
   return String(s || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
+// Free text from the host: no control characters, no markup brackets, clipped.
+function cleanText(s, max) {
+  return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// A 3D model spec rides along with an answer step. The client checks it again
+// (theater-models.js sanitize); here it only has to be a small plain object.
+function cleanModel(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  let json;
+  try { json = JSON.stringify(m); } catch (_) { return null; }
+  if (!json || json.length > 1500) return null;
+  try { return JSON.parse(json.replace(/[<>]/g, ' ')); } catch (_) { return null; }
+}
+
+function cleanAnswer(msg) {
+  const steps = (Array.isArray(msg.steps) ? msg.steps : []).slice(0, 5).map((st) => {
+    const say = cleanText(st && st.say, 320);
+    const board = cleanText(st && st.board, 80);
+    const model = cleanModel(st && st.model);
+    return model ? { say, board, model } : { say, board };
+  }).filter((st) => st.say);
+  return {
+    q: cleanText(msg.q, 300),
+    a: cleanText(msg.a, 600),
+    about: cleanText(msg.about, 60),
+    steps,
+    // A classmate's question is never shown with their name: names go to the host only.
+    from: msg.from ? 'A classmate' : ''
+  };
 }
 
 function clampNum(v, lo, hi) {
@@ -197,6 +236,21 @@ function attachTheaterWebSocket(httpServer, deps) {
             room.students.delete(target.id);
             presence(room);
           }
+        } else if (msg.type === 'reply') {
+          const now = Date.now();
+          if (now - (me.lastSay || 0) < 1000) return;
+          me.lastSay = now;
+          const text = cleanText(msg.text, 400);
+          if (!text) return;
+          if (msg.to === 'all') toStudents(room, { type: 'reply', text });
+          else { const target = room.students.get(String(msg.to || '')); if (target) send(target.ws, { type: 'reply', text }); }
+        } else if (msg.type === 'answer') {
+          const now = Date.now();
+          if (now - (me.lastSay || 0) < 1000) return;
+          me.lastSay = now;
+          const ans = cleanAnswer(msg);
+          if (!ans.q || !ans.a) return;
+          toStudents(room, Object.assign({ type: 'answer' }, ans));
         } else if (msg.type === 'end') {
           closeRoom(room, 'host');
           try { ws.close(1000, 'Class ended'); } catch (_) {}

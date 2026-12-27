@@ -2980,7 +2980,14 @@ app.post('/api/tutor/ask', async (req, res) => {
     if (!tutorAllowed(req, TUTOR_ASK_PER_HOUR)) {
       return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
     }
-    const answer = await tutor.ask(topic, question, { beat: String((req.body && req.body.beat) || ''), lang: i18n.fromReq(req), callAI });
+    const beat = String((req.body && req.body.beat) || '');
+    // The theater asks for a demonstration: the answer plus steps for the board and the 3D model.
+    if (req.body && req.body.demo) {
+      const d = await tutor.demo(topic, question, { beat, lang: i18n.fromReq(req), callAI });
+      if (!d) return res.status(503).json({ error: "Athena couldn't answer that one. Try asking another way." });
+      return res.json(d);
+    }
+    const answer = await tutor.ask(topic, question, { beat, lang: i18n.fromReq(req), callAI });
     if (!answer) return res.status(503).json({ error: "Athena couldn't answer that one. Try asking another way." });
     res.json({ answer });
   } catch (e) {

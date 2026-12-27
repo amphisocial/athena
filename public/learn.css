@@ -234,3 +234,10 @@ body.is-present .lx-help { grid-template-columns: auto; justify-content: start; 
 .lx-more-q { margin: 14px 0 6px; font-weight: 700; }
 .lx-more { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px; }
 .lx-done .lx-more .lx-btn { text-decoration: none; width: auto; }
+
+/* Ask out loud */
+.lx-mic { color: #7c3aed; }
+.lx-mic svg { fill: currentColor; stroke: currentColor; }
+.lx-mic.is-on { color: #dc2626; animation: lx-listen 1.2s ease-in-out infinite; }
+@keyframes lx-listen { 50% { transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .lx-mic.is-on { animation: none; } }

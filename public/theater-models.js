@@ -688,7 +688,21 @@
     const wordy = topic && familyOf(topic.subject, topic.strand) === 'other';
     const fromText = (raw, tt) => (wordy ? null : fromTextAny(raw, tt));
     if (ctx && ctx.answer && ctx.answer.a) {
-      const s = fromText(ctx.answer.a, topicText); if (s) return key(s, 'answer');
+      // A question answered with a demonstration: the step's own model, if it fits
+      // what that step and the question say; otherwise one read from their words.
+      const A = ctx.answer;
+      const steps = Array.isArray(A.steps) ? A.steps : [];
+      const qText = `${A.q || ''} ${A.about || ''}`;
+      const at = Number.isFinite(A.step) ? A.step : -1;
+      for (let st = Math.min(at, steps.length - 1); st >= 0; st -= 1) {
+        const b = steps[st] || {};
+        const words = `${b.board || ''} . ${b.say || ''}`;
+        if (b.model) { const s = sanitize(b.model); if (s && relevant(s, `${words} ${qText}`)) return key(s, `answer:${st}`); }
+        const s = fromTextAny(words, qText); if (s) return key(s, `answer:${st}`);
+      }
+      const first = steps[0] && steps[0].model ? sanitize(steps[0].model) : null;
+      if (at < 0 && first && relevant(first, `${A.a} ${steps[0].board || ''} ${steps[0].say || ''} ${qText}`)) return key(first, 'answer');
+      const s = fromText(`${A.a} . ${qText}`, topicText); if (s) return key(s, 'answer');
     }
     if (!L) return key(topicSpec(topic) || cardsFor('', topic), 'topic');
     const beats = Array.isArray(L.beats) ? L.beats : [];
