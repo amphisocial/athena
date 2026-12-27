@@ -248,7 +248,7 @@
     for (let y = 150; y < BH; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(BW, y); g.stroke(); }
 
     // Header: topic on the left, where we are on the right.
-    const title = T.answer && T.answer.about ? T.answer.about : T.topic ? T.topic.title : 'Boardsy theater';
+    const title = T.answer && T.answer.about && ansSteps().length ? T.answer.about : T.topic ? T.topic.title : 'Boardsy theater';
     let where = '';
     if (T.answer) where = T.answer.steps && T.answer.step >= 0 && T.answer.steps.length ? `Answer ${T.answer.step + 1} of ${T.answer.steps.length}` : 'Your question';
     else if (T.lesson) where = T.step < 0 ? 'Let\'s start' : T.step < nBeats() ? `Step ${T.step + 1} of ${nBeats()}` : 'Quick check';
