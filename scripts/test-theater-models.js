@@ -148,6 +148,18 @@ samples.forEach(({ t, s }) => {
   ok(`builds ${t}`, !err, err);
 });
 
+// A three.js object's position, rotation and scale can only be set, never replaced:
+// Object.assign(mesh, { position }) throws, and on a phone that stopped every
+// chemistry lesson on "Getting the lesson ready".
+const fs = require('fs');
+const pub = path.join(__dirname, '..', 'public');
+fs.readdirSync(pub).filter((f) => f.endsWith('.js')).forEach((f) => {
+  const src = fs.readFileSync(path.join(pub, f), 'utf8');
+  const hit = src.match(/Object\.assign\(\s*new THREE\.[\s\S]{0,200}?\{\s*(position|rotation|scale|quaternion)\s*:/);
+  ok(`${f} never replaces a 3D object's position, rotation or scale`, !hit, hit && hit[0].slice(0, 80));
+});
+const theaterSrc = fs.readFileSync(path.join(pub, 'theater.js'), 'utf8');
+ok('a stage piece that fails to build never stops the lesson', /try \{ setTheme\(/.test(theaterSrc) && /T\.loading = false; T\.slow = false;\s*if \(scene3d\) \{ try \{ scene3d\.stepModel\(\); \}/.test(theaterSrc));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
-void path;

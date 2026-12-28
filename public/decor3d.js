@@ -352,6 +352,9 @@
     return g;
   }
   // A little lab bench with bubbling glassware.
+  // A glass piece at a spot. (A mesh's position can't be replaced, only set, so
+  // Object.assign(mesh, { position }) throws, and the whole stage stopped with it.)
+  function glassAt(g, mesh, x, y, z) { mesh.position.set(x, y, z); g.add(mesh); return mesh; }
   function labSet(THREE) {
     const g = new THREE.Group();
     part(THREE, g, new THREE.BoxGeometry(1.1, 0.06, 0.5), 0xf8fafc, 0, 0.62, 0);
@@ -361,14 +364,14 @@
     [[-0.3, 0x34d399, 'cone'], [0.02, 0xa78bfa, 'round'], [0.32, 0xf472b6, 'tube']].forEach(([x, c, kind]) => {
       let liquid; let top;
       if (kind === 'cone') {
-        g.add(Object.assign(new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.3, 18, 1, true), glass), { position: new THREE.Vector3(x, 0.8, 0) }));
+        glassAt(g, new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.3, 18, 1, true), glass), x, 0.8, 0);
         liquid = part(THREE, g, new THREE.ConeGeometry(0.12, 0.18, 18), c, x, 0.74, 0, { emissive: c, emissiveIntensity: 0.5 }); top = 0.83;
       } else if (kind === 'round') {
-        g.add(Object.assign(new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 14), glass), { position: new THREE.Vector3(x, 0.79, 0) }));
+        glassAt(g, new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 14), glass), x, 0.79, 0);
         liquid = part(THREE, g, new THREE.SphereGeometry(0.11, 16, 12, 0, Math.PI * 2, Math.PI / 2.4, Math.PI), c, x, 0.79, 0, { emissive: c, emissiveIntensity: 0.5 }); top = 0.86;
-        g.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 12, 1, true), glass), { position: new THREE.Vector3(x, 0.98, 0) }));
+        glassAt(g, new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 12, 1, true), glass), x, 0.98, 0);
       } else {
-        g.add(Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.36, 14, 1, true), glass), { position: new THREE.Vector3(x, 0.83, 0) }));
+        glassAt(g, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.36, 14, 1, true), glass), x, 0.83, 0);
         liquid = part(THREE, g, new THREE.CylinderGeometry(0.05, 0.05, 0.22, 14), c, x, 0.76, 0, { emissive: c, emissiveIntensity: 0.5 }); top = 0.88;
       }
       void liquid;
