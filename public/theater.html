@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=talk1" />
+  <link rel="stylesheet" href="/theater.css?v=hands1" />
   <script src="/i18n.js?v=nt1"></script>
 </head>
 <body data-page="theater">
@@ -49,9 +49,12 @@
       <button type="button" id="roomBtn" class="th-room">Classroom</button>
     </div>
 
-    <div class="th-react" id="reactRow" hidden aria-label="Send a reaction">
-      <button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="👏">👏</button><button type="button" data-emoji="🤔">🤔</button><button type="button" data-emoji="😮">😮</button><button type="button" data-emoji="🎉">🎉</button>
+    <div class="th-react" id="reactRow" hidden role="group" aria-label="Clap, raise your hand or react">
+      <button type="button" id="clapBtn" class="th-clap" aria-label="Clap for the explanation" title="Clap for the explanation">👏</button>
+      <button type="button" id="handBtn" class="th-hand" aria-pressed="false" aria-label="Raise your hand" title="Raise your hand" hidden>✋</button>
+      <div class="th-emojis" id="emojiRow" hidden><button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="🤔">🤔</button><button type="button" data-emoji="😮">😮</button><button type="button" data-emoji="🎉">🎉</button></div>
     </div>
+    <div class="th-cheer" id="cheer" hidden aria-live="polite"></div>
 
     <div class="th-bottom">
       <div class="th-choices" id="choiceRow" role="group" aria-label="Pick an answer" hidden></div>
@@ -144,6 +147,7 @@
       </div>
       <h3><span id="liveCount">0</span> in the class</h3>
       <ul class="th-roster" id="liveRoster"></ul>
+      <button type="button" class="th-ghost" id="lowerAll" hidden>Lower all hands</button>
       <h3 id="handsHead" hidden>Questions</h3>
       <ul class="th-hands" id="liveHands"></ul>
       <button type="button" class="th-danger" id="liveEnd">End the class for everyone</button>
@@ -156,9 +160,11 @@
       <div class="th-sheet-head"><h2 id="joinTitle">Join the live class</h2></div>
       <label class="th-field">Class code <input id="joinCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
       <label class="th-field">Your first name <input id="joinName" maxlength="40" autocomplete="given-name" /></label>
+      <label class="th-field">Your nickname <input id="joinNick" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Like Rocket Kai" /></label>
+      <p class="th-small">Your nickname floats above your seat so classmates know who's who.</p>
       <p class="th-field" id="joinLookLbl">Pick your look</p>
       <div id="joinLooks" aria-labelledby="joinLookLbl"></div>
-      <p class="th-small">Only your teacher sees your name.</p>
+      <p class="th-small">Only your teacher sees your first name.</p>
       <p class="th-error" id="joinError" hidden></p>
       <button type="submit" class="th-main">Take my seat</button>
     </form>
@@ -167,11 +173,12 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/speech-text.js?v=talk1"></script>
   <script src="/learn-avatar.js?v=talk1"></script>
+  <script src="/nickname.js?v=hands1"></script>
   <script src="/theater-avatars.js?v=talk1"></script>
   <script src="/vendor/GLTFLoader.r128.js"></script>
   <script src="/vendor/meshopt_decoder.r128.js"></script>
   <script src="/vendor/SkeletonUtils.r128.js"></script>
-  <script src="/people3d.js?v=p5"></script>
+  <script src="/people3d.js?v=p6"></script>
   <script src="/voice-in.js?v=talk1"></script>
   <script src="/zoom3d.js?v=z1"></script>
   <script src="/organs3d.js?v=o1"></script>
@@ -179,6 +186,6 @@
   <script src="/theater-models.js?v=stage1"></script>
   <script src="/decor3d.js?v=d1"></script>
   <script src="/rewards.js?v=r1"></script>
-  <script src="/theater.js?v=talk1"></script>
+  <script src="/theater.js?v=hands1"></script>
 </body>
 </html>

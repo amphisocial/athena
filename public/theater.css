@@ -38,6 +38,25 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 
 .th-react { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 64px); display: flex; flex-direction: column; gap: 6px; }
 .th-react button { border: 0; border-radius: 12px; background: rgba(255, 255, 255, .9); font-size: 22px; width: 46px; height: 46px; cursor: pointer; }
+.th-react .th-emojis { display: flex; flex-direction: column; gap: 6px; }
+.th-react .th-emojis[hidden] { display: none; }
+/* Clap: the big, bright one. */
+.th-react .th-clap { background: linear-gradient(135deg, #f472b6, #f59e0b); box-shadow: 0 4px 14px rgba(244, 114, 182, .45); }
+.th-react .th-clap.is-pop { animation: th-pop .35s ease-out; }
+.th-react .th-hand[aria-pressed="true"] { background: #facc15; box-shadow: 0 0 0 3px #fff, 0 0 18px rgba(250, 204, 21, .8); animation: th-wave 1.6s ease-in-out infinite; }
+@keyframes th-pop { 0% { transform: scale(1); } 40% { transform: scale(1.25) rotate(-8deg); } 100% { transform: scale(1); } }
+@keyframes th-wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+/* The cheer that pops up over the stage when someone claps. */
+.th-cheer { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); pointer-events: none; z-index: 6;
+  font: 800 clamp(22px, 4.2vw, 40px)/1.15 Inter, system-ui, sans-serif; color: #fff; text-align: center; white-space: nowrap;
+  padding: 10px 22px; border-radius: 999px; background: linear-gradient(90deg, rgba(236, 72, 153, .85), rgba(168, 85, 247, .85), rgba(59, 130, 246, .85));
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .35); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+.th-cheer.is-on { animation: th-cheer 2.6s ease-out forwards; }
+@keyframes th-cheer { 0% { opacity: 0; transform: translateX(-50%) scale(.6); } 12% { opacity: 1; transform: translateX(-50%) scale(1.08); } 22% { transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-18px); } }
+@media (prefers-reduced-motion: reduce) { .th-cheer.is-on, .th-react .th-clap.is-pop, .th-react .th-hand[aria-pressed="true"] { animation: none; } }
+.th-roster .th-nick { color: #7c3aed; font-weight: 600; }
+.th-roster .th-up { font-size: 16px; }
+.th-roster .th-lower { width: auto; padding: 0 9px; background: #fde68a; }
 
 /* captions and controls */
 .th-bottom { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); width: min(760px, calc(100% - 20px));

@@ -29,6 +29,7 @@
   const KEY = 'boardsy.start.v1';
   const HOST_KEY = 'boardsy.theater.host';
   const NAME_KEY = 'boardsy.theater.name';
+  const NICK_KEY = 'boardsy.theater.nick';
   const PEN = '#e11d48';
   const loadJSON = (store, k) => { try { return JSON.parse(store.getItem(k) || 'null'); } catch (_) { return null; } };
   const profile = loadJSON(localStorage, KEY) || {};
@@ -318,6 +319,52 @@
   }
 
   let toastTimer = null;
+  // ---- raised hands and claps ----
+  const myHandUp = () => Boolean(live && isStudent() && (live.raised || []).includes(live.seat));
+  // A clap: the stage celebrates, a cheer pops up, and you hear it.
+  const CHEERS = ['Great explanation!', 'Bravo!', 'Nicely done!', 'That was awesome!'];
+  let cheerTimer = null; let cheerN = 0;
+  function cheerFor(seat, n, mine) {
+    const power = Math.max(1, Number(n) || 1);
+    if (scene3d) { try { scene3d.celebrate(seat, power); } catch (e) { console.warn('[theater] celebrate', e); } }
+    clapSound(power);
+    const el = $('#cheer');
+    if (!el) return;
+    const who = seat === -1 ? 'Your teacher claps' : '';
+    const line = power >= 3 ? '👏 The whole class is clapping!' : `👏 ${who || CHEERS[cheerN++ % CHEERS.length]}`;
+    el.textContent = line; el.hidden = false;
+    el.classList.remove('is-on'); void el.offsetWidth; el.classList.add('is-on');
+    clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { el.hidden = true; el.classList.remove('is-on'); }, 2600);
+    void mine;
+  }
+  let actx = null;
+  function wakeAudio() {
+    try { const AC = window.AudioContext || window.webkitAudioContext; if (!actx && AC) actx = new AC(); if (actx && actx.state === 'suspended') actx.resume(); } catch (_) {}
+  }
+  // Claps made from short bursts of noise: a few for one clap, a round of applause for many.
+  function clapSound(power) {
+    if (!actx || (Owl.isMuted && Owl.isMuted())) return;
+    try {
+      const len = Math.floor(actx.sampleRate * 0.09);
+      const buf = actx.createBuffer(1, len, actx.sampleRate); const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i += 1) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      const n = power >= 3 ? 46 : power >= 2 ? 22 : 7;
+      const span = power >= 3 ? 2.4 : power >= 2 ? 1.6 : 1.0;
+      const t0 = actx.currentTime + 0.02;
+      for (let i = 0; i < n; i += 1) {
+        const src = actx.createBufferSource(); src.buffer = buf;
+        const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 1600; f.Q.value = 0.8;
+        const g = actx.createGain(); g.gain.value = 0.22 * (0.6 + Math.random() * 0.5) * (power >= 3 ? 0.7 : 1);
+        src.connect(f); f.connect(g); g.connect(actx.destination);
+        const at = power === 1 ? t0 + i * 0.16 + Math.random() * 0.02 : t0 + Math.random() * span;
+        src.start(at);
+      }
+    } catch (_) {}
+  }
+
+  // Sound can only start after a tap; the first tap anywhere readies it for claps.
+  document.addEventListener('pointerdown', wakeAudio, { once: true, capture: true });
+
   function toast(msg, ms) {
     const el = $('#toast');
     el.textContent = msg; el.hidden = false;
@@ -360,7 +407,13 @@
     $('#muteBtn').textContent = muted ? '🔇' : '🔊';
     $('#muteBtn').setAttribute('aria-pressed', String(muted));
     $('#muteBtn').setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
-    $('#reactRow').hidden = !student;
+    $('#reactRow').hidden = !T.topic;
+    $('#emojiRow').hidden = !student;
+    $('#handBtn').hidden = !student;
+    const up = myHandUp();
+    $('#handBtn').setAttribute('aria-pressed', String(up));
+    $('#handBtn').setAttribute('aria-label', up ? 'Put your hand down' : 'Raise your hand');
+    $('#handBtn').title = up ? 'Put your hand down' : 'Raise your hand';
     $('#topicsBtn').disabled = Boolean(live);
     $('#topicsBtn').title = live ? 'End the live class to change topic' : '';
     $('#liveBtn').hidden = student;
@@ -913,11 +966,208 @@
       if (room === 'classroom') { const d = DESKS[i % DESKS.length]; return new THREE.Vector3(d.x, d.y + 0.55, d.z); }
       const s = SEATS[i % SEATS.length]; return new THREE.Vector3(s.x, s.y + 0.62, s.z);
     }
+    // Rebuilt only when who sits where (or how they look) changes; nicknames and
+    // raised hands are painted on top without loading the people again.
+    let kidsKey = '';
     function paintKids() {
-      while (kids.children.length) kids.remove(kids.children[0]);
       const list = live ? (live.seats || []).filter((s) => !(isStudent() && s === live.seat)) : SOLO;
-      list.slice(0, 80).forEach((seat) => {
-        const k = makeKid(seat); k.position.copy(spot3(seat)); k.userData.phase = seat * 1.7; kids.add(k);
+      const key = `${room}|${list.slice(0, 80).join(',')}|${live ? JSON.stringify(live.looks || {}) : 'solo'}`;
+      if (key !== kidsKey) {
+        kidsKey = key;
+        while (kids.children.length) kids.remove(kids.children[0]);
+        list.slice(0, 80).forEach((seat) => {
+          const k = makeKid(seat); k.position.copy(spot3(seat)); k.userData.phase = seat * 1.7;
+          k.userData.seat = seat; k.userData.act = { hand: 0, clap: 0 }; k.userData.clapUntil = 0;
+          kids.add(k);
+        });
+      }
+      paintTags();
+    }
+
+    // ---- name tags and raised hands, seen by everyone in the room ----
+    const tagY = () => (((T.topic && T.topic.grade) || Number(profile.grade) || 7) >= 9 ? 1.95 : 1.78);
+    function textSprite(text, opts) {
+      const o = opts || {};
+      const c = document.createElement('canvas'); const g = c.getContext('2d');
+      const font = `600 ${o.px || 34}px Inter, system-ui, sans-serif`;
+      g.font = font;
+      const w = Math.min(512, Math.ceil(g.measureText(text).width) + 36); const h = (o.px || 34) + 24;
+      c.width = w; c.height = h;
+      g.font = font;
+      g.fillStyle = o.bg || 'rgba(17, 24, 39, 0.78)';
+      const r = h / 2; g.beginPath(); g.moveTo(r, 0); g.lineTo(w - r, 0); g.arc(w - r, r, r, -Math.PI / 2, Math.PI / 2); g.lineTo(r, h); g.arc(r, r, r, Math.PI / 2, Math.PI * 1.5); g.fill();
+      g.fillStyle = o.color || '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2);
+      const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      const hgt = o.height || 0.3; sp.scale.set(hgt * (w / h), hgt, 1);
+      sp.userData.base = [sp.scale.x, sp.scale.y];
+      return sp;
+    }
+    let handTex = null;
+    function handBadge() {
+      if (!handTex) {
+        const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+        g.fillStyle = '#facc15'; g.beginPath(); g.arc(64, 64, 58, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 6; g.strokeStyle = '#ffffff'; g.stroke();
+        g.font = '74px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('✋', 64, 70);
+        handTex = new THREE.CanvasTexture(c);
+      }
+      // Drawn over everything, so a raised hand is never hidden behind a head.
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: handTex, transparent: true, depthWrite: false, depthTest: false }));
+      sp.renderOrder = 8; sp.scale.setScalar(0.5); sp.visible = false; return sp;
+    }
+    // A raised arm for the light drawn classmates (the lifelike ones lift their own).
+    function drawnArm() {
+      const g = new THREE.Group();
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.55, 8), mat(0x2563eb)); arm.position.y = 0.27;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), mat(0xf1c9a5)); hand.position.y = 0.6;
+      g.add(arm, hand); g.position.set(-0.24, 0.92, 0); g.scale.setScalar(0.001); g.visible = false;
+      return g;
+    }
+    function paintTags() {
+      const nicks = (live && live.nicks) || {};
+      const raised = new Set((live && live.raised) || []);
+      kids.children.forEach((k) => {
+        const seat = k.userData.seat;
+        const nick = live ? String(nicks[seat] || '') : '';
+        if (k.userData.nick !== nick) {
+          if (k.userData.tag) { k.remove(k.userData.tag); k.userData.tag.material.map.dispose(); k.userData.tag.material.dispose(); k.userData.tag = null; }
+          k.userData.nick = nick;
+          if (nick) { const tag = textSprite(nick, { height: touch ? 0.34 : 0.28 }); tag.position.y = tagY(); k.add(tag); k.userData.tag = tag; }
+        }
+        if (!k.userData.badge) { k.userData.badge = handBadge(); k.userData.badge.position.y = tagY() + 0.48; k.add(k.userData.badge); }
+        k.userData.raised = raised.has(seat);
+      });
+    }
+
+    // ---- claps: confetti from the stage, colored lights, and the class joins in ----
+    const CONF_N = touch ? 500 : 1000;
+    const confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.2, 0.12), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), CONF_N);
+    confetti.frustumCulled = false; confetti.renderOrder = 5;
+    const CONF_COLORS = [0xf43f5e, 0xf59e0b, 0xfacc15, 0x22c55e, 0x06b6d4, 0x3b82f6, 0xa855f7, 0xec4899, 0xffffff].map((h) => new THREE.Color(h));
+    const parts = [];
+    const m4c = new THREE.Matrix4(); const qc = new THREE.Quaternion(); const ec = new THREE.Euler(); const zero = new THREE.Vector3(0, 0, 0); const one = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < CONF_N; i += 1) {
+      parts.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Vector3(), w: new THREE.Vector3(), life: 0, ph: Math.random() * 6 });
+      m4c.makeScale(0, 0, 0); confetti.setMatrixAt(i, m4c);
+      confetti.setColorAt(i, CONF_COLORS[i % CONF_COLORS.length]);
+    }
+    if (confetti.instanceColor) confetti.instanceColor.needsUpdate = true;
+    scene.add(confetti);
+    let confNext = 0;
+    function spawn(n, at, vel, spread) {
+      for (let j = 0; j < n; j += 1) {
+        const q = parts[confNext]; confNext = (confNext + 1) % CONF_N;
+        q.p.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread * 0.4, (Math.random() - 0.5) * spread));
+        q.v.set(vel.x + (Math.random() - 0.5) * 2.4, vel.y * (0.7 + Math.random() * 0.5), vel.z + (Math.random() - 0.5) * 2);
+        q.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+        q.w.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8);
+        q.life = 3.6 + Math.random() * 1.8;
+      }
+    }
+    // A firework of confetti: pieces fly out in every direction from one point.
+    function burst(n, at, speed) {
+      const d = new THREE.Vector3();
+      for (let j = 0; j < n; j += 1) {
+        d.set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize().multiplyScalar(speed * (0.6 + Math.random() * 0.5));
+        spawn(1, at, d, 0.2);
+        const q = parts[(confNext + CONF_N - 1) % CONF_N]; q.v.copy(d); q.v.y += 1.5;
+      }
+    }
+    // Light beams that sweep the stage while the class cheers.
+    const beams = [0xec4899, 0x22d3ee, 0xfacc15, 0xa855f7].map((col, i) => {
+      const geo = new THREE.ConeGeometry(1.1, 9, 24, 1, true); geo.translate(0, -4.5, 0);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const pivot = new THREE.Group(); pivot.add(m); pivot.userData.i = i; pivot.visible = false; scene.add(pivot); return pivot;
+    });
+    let cheer = { until: 0, start: 0, power: 0 };
+    function stageFront() {
+      const bc = boardCenter(); const sc = anchor.scale.x;
+      return { bc, sc, floor: bc.y - BOARD_H * 0.62 * sc - 1.0 * sc };
+    }
+    function celebrate(seat, n) {
+      const now = performance.now() / 1000;
+      const power = Math.min(3, Math.max(1, n || 1));
+      const { bc, sc, floor } = stageFront();
+      const side = BOARD_W * 0.42 * sc; const front = bc.z + 1.7 * sc;
+      // Two confetti cannons at the front corners of the stage, aimed up and in.
+      // Sized so one round never runs out of confetti (each new round reuses the oldest pieces).
+      const per = Math.round(CONF_N * (power >= 3 ? 0.16 : power >= 2 ? 0.2 : 0.26));
+      spawn(per, new THREE.Vector3(bc.x - side, floor + 0.3, front), new THREE.Vector3(3 * sc, 13, 2.2), 0.4);
+      spawn(per, new THREE.Vector3(bc.x + side, floor + 0.3, front), new THREE.Vector3(-3 * sc, 13, 2.2), 0.4);
+      // Fireworks of confetti burst high over the board.
+      const top = bc.y + BOARD_H * 0.7 * sc;
+      burst(Math.round(per * 0.6), new THREE.Vector3(bc.x - side * 0.45, top, bc.z + 1.5 * sc), 6.5);
+      if (power >= 2) burst(Math.round(per * 0.6), new THREE.Vector3(bc.x + side * 0.45, top + 0.6, bc.z + 1.5 * sc), 7);
+      // A big round: confetti flies out over the seats, all the way to the back rows.
+      if (power >= 3) {
+        spawn(per, new THREE.Vector3(bc.x - side * 0.3, floor + 0.4, front + 1.8), new THREE.Vector3(-1, 10, 9), 0.6);
+        spawn(per, new THREE.Vector3(bc.x + side * 0.3, floor + 0.4, front + 1.8), new THREE.Vector3(1, 10, 9), 0.6);
+      }
+      // The lights sweep, longer and brighter for a bigger round.
+      cheer = { until: now + 2.6 + power * 0.9, start: now, power, bc, sc };
+      beams.forEach((b, i) => { b.position.set(bc.x + (i - 1.5) * side * 0.55, bc.y + BOARD_H * 1.1 * sc + 2, bc.z + 1.5 * sc); b.visible = true; });
+      // The one who clapped claps; in a big round (or on your own) the whole class joins in.
+      const all = !live || power >= 3;
+      kids.children.forEach((k) => {
+        if (all || k.userData.seat === seat) k.userData.clapUntil = now + (k.userData.seat === seat ? 2.4 : 1.4 + Math.random() * 1.4) + (all && k.userData.seat !== seat ? Math.random() * 0.4 : 0);
+      });
+      if (seat != null && seat >= 0) floatEmoji('👏', seat);
+    }
+    function tickCelebration(t, dt) {
+      const now = performance.now() / 1000;
+      let alive = 0;
+      for (let i = 0; i < CONF_N; i += 1) {
+        const q = parts[i];
+        if (q.life <= 0) continue;
+        q.life -= dt; alive += 1;
+        if (q.life <= 0) { m4c.makeScale(0, 0, 0); confetti.setMatrixAt(i, m4c); continue; }
+        q.v.y -= 7 * dt;
+        // Paper floats: air slows it, it falls slowly and drifts side to side.
+        q.v.multiplyScalar(1 - Math.min(0.9, 1.1 * dt));
+        if (q.v.y < -1.4) q.v.y = -1.4;
+        q.p.addScaledVector(q.v, dt); q.p.x += Math.sin(t * 3 + q.ph) * 0.35 * dt;
+        q.r.addScaledVector(q.w, dt);
+        const s = Math.min(1, q.life / 0.6);
+        m4c.compose(q.p, qc.setFromEuler(ec.set(q.r.x, q.r.y, q.r.z)), one.set(s, s, s)); confetti.setMatrixAt(i, m4c);
+      }
+      if (alive) confetti.instanceMatrix.needsUpdate = true;
+      else if (confetti.userData.alive) confetti.instanceMatrix.needsUpdate = true;
+      confetti.userData.alive = alive;
+      const on = now < cheer.until;
+      const fade = on ? Math.min(1, (now - cheer.start) / 0.3, (cheer.until - now) / 0.8) : 0;
+      beams.forEach((b, i) => {
+        if (!b.visible) return;
+        if (!on && fade <= 0) { b.visible = false; return; }
+        b.rotation.z = Math.sin(t * (1.3 + i * 0.25) + i * 1.7) * 0.55;
+        b.rotation.x = 0.25 + Math.cos(t * (1.1 + i * 0.2) + i) * 0.25;
+        b.children[0].material.opacity = 0.13 * fade * (0.8 + cheer.power * 0.2);
+      });
+      // Students: hands go up and down smoothly, clapping when someone claps.
+      kids.children.forEach((k) => {
+        const a = k.userData.act; if (!a) return;
+        a.hand += ((k.userData.raised ? 1 : 0) - a.hand) * Math.min(1, dt * 5);
+        a.clap += ((now < k.userData.clapUntil ? 1 : 0) - a.clap) * Math.min(1, dt * 8);
+        // Name tags stay a readable size: smaller up close (so they never cover the stage),
+        // a bit bigger far away. A raised hand grows with distance so the back rows see it too.
+        const dist = camera.position.distanceTo(k.position);
+        const tag = k.userData.tag;
+        if (tag) {
+          const f = Math.min(1.5, Math.max(0.32, dist / 7));
+          tag.scale.set(tag.userData.base[0] * f, tag.userData.base[1] * f, 1);
+          tag.material.opacity = dist < 1.8 ? 0 : Math.min(0.95, (dist - 1.8) / 1.2);
+          tag.visible = tag.material.opacity > 0.02;
+        }
+        const b = k.userData.badge;
+        if (b) {
+          b.visible = a.hand > 0.05; b.material.opacity = a.hand;
+          b.scale.setScalar(0.42 * Math.min(2.2, Math.max(0.55, dist / 6)) * (0.6 + 0.4 * a.hand));
+          b.position.y = tagY() + 0.48 + Math.sin(t * 3 + k.userData.phase) * 0.05;
+        }
+        if (!k.userData.inner || !k.userData.inner.userData.tick) {
+          if (!k.userData.arm && a.hand > 0.01) { k.userData.arm = drawnArm(); k.add(k.userData.arm); }
+          if (k.userData.arm) { k.userData.arm.visible = a.hand > 0.02; k.userData.arm.scale.setScalar(Math.max(0.001, a.hand)); }
+        } else if (k.userData.arm) { k.userData.arm.visible = false; }
       });
     }
 
@@ -1102,9 +1352,15 @@
         if (prop.sway) prop.group.rotation.y = -0.3 + Math.sin(t * 0.3) * 0.28;
         if (prop.update) prop.update(t, dt);
       }
+      tickCelebration(t, dt);
       kids.children.forEach((kd) => {
         const tick = kd.userData.inner && kd.userData.inner.userData.tick;
-        if (tick) tick(t + kd.userData.phase, dt); else kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03;
+        const act = kd.userData.act;
+        if (tick) tick(t + kd.userData.phase, dt, 0, act);
+        else {
+          kd.rotation.z = Math.sin(t * 1.3 + kd.userData.phase) * 0.03;
+          if (kd.userData.inner) kd.userData.inner.position.y = act && act.clap > 0.05 ? Math.abs(Math.sin(t * 11 + kd.userData.phase)) * 0.05 * act.clap : 0;
+        }
       });
       for (let i = floaters.length - 1; i >= 0; i -= 1) {
         const f = floaters[i]; const age = (performance.now() - f.t0) / 1000;
@@ -1117,7 +1373,7 @@
     draw();   // one frame now, so a device that can't draw falls back straight away
     requestAnimationFrame(frame);
 
-    return { setProp, stepModel, setView, applyRoom, paintKids, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; } };
+    return { setProp, stepModel, setView, applyRoom, paintKids, paintTags, celebrate, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; }, get kids() { return kids; }, get confettiAlive() { return confetti.userData.alive || 0; }, get beamsOn() { return beams.filter((b) => b.visible).length; } };
   }
 
   // Athena in 3D: the same owl as the 3D school, with a beak that moves.
@@ -1223,8 +1479,10 @@
     const qr = `/qr?d=${encodeURIComponent(link)}`;
     if ($('#liveQr').getAttribute('src') !== qr) $('#liveQr').src = qr;
     $('#liveCount').textContent = String(live.count || 0);
-    $('#liveRoster').innerHTML = (live.roster || []).map((s) => `<li>${esc(s.name)} <button type="button" data-kick="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">✕</button></li>`).join('')
+    // The real name for the teacher, the nickname the class sees, and a raised hand.
+    $('#liveRoster').innerHTML = (live.roster || []).map((s) => `<li>${s.raised ? '<span class="th-up" aria-label="Hand raised">✋</span> ' : ''}${esc(s.name)}${s.nick ? ` <span class="th-nick" data-no-i18n>“${esc(s.nick)}”</span>` : ''}${s.raised ? ` <button type="button" class="th-lower" data-lower="${esc(s.id)}">Lower</button>` : ''} <button type="button" data-kick="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">✕</button></li>`).join('')
       || '<li class="th-small" style="background:none">Nobody yet. Share the code or the QR.</li>';
+    $('#lowerAll').hidden = !(live.roster || []).some((s) => s.raised);
     $('#handsHead').hidden = !(live.hands && live.hands.length);
     $('#liveHands').innerHTML = (live.hands || []).slice(-8).reverse().map((h, i) => `<li><b>${esc(h.name)}</b>${esc(h.text || 'raised a hand')}${h.text ? ` <br><button type="button" data-askhand="${(live.hands.length - 1) - i}">${esc(teacherName())} answers on the board</button> <button type="button" data-replyhand="${(live.hands.length - 1) - i}">🎤 Answer myself</button>` : ''}</li>`).join('');
   }
@@ -1241,7 +1499,7 @@
       let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
       if (m.type === 'sync') {
         synced = true; retry = 0;
-        live.code = m.code; live.token = m.token; live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {};
+        live.code = m.code; live.token = m.token; live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; live.nicks = m.nicks || {}; live.raised = m.raised || [];
         try { sessionStorage.setItem(HOST_KEY, JSON.stringify({ code: m.code, token: m.token, t: m.topic && m.topic.id })); } catch (_) {}
         if (resume) {
           // Back after a reload or a dropped connection: the room remembers the step and the pen marks.
@@ -1258,9 +1516,13 @@
         }
         paintLive();
       } else if (m.type === 'presence') {
-        live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; live.roster = m.roster || []; paintLive();
+        live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; live.nicks = m.nicks || {}; live.raised = m.raised || []; live.roster = m.roster || []; paintLive();
+      } else if (m.type === 'hands') {
+        live.raised = m.raised || []; if (scene3d) scene3d.paintTags();
+      } else if (m.type === 'clap') {
+        cheerFor(m.seat, m.n);
       } else if (m.type === 'hand') {
-        live.hands.push({ id: m.id, name: m.name, text: m.text });
+        live.hands.push({ id: m.id, name: m.name, nick: m.nick, text: m.text });
         toast(m.text ? `✋ ${m.name}: ${m.text}` : `✋ ${m.name} raised a hand`, 6000);
         // A question for the teacher is read out on the teacher's device when the stage is quiet.
         if (m.text && !T.playing && !talk.open && !T.answer) say(`${m.name} asks: ${m.text}`);
@@ -1299,18 +1561,19 @@
   }
 
   let joinAttempt = null;
-  function joinClass(code, name) {
+  function joinClass(code, name, nick) {
     let ws;
     const BPl = window.BoardsyPeople; const look = BPl && BPl.mine ? BPl.mine() : '';
-    try { ws = new WebSocket(wsUrl(look ? { code, name, look } : { code, name })); } catch (_) { showJoinError("Couldn't reach the class."); return; }
-    joinAttempt = { code, name };
+    const q = { code, name, nick: nick || '' }; if (look) q.look = look;
+    try { ws = new WebSocket(wsUrl(q)); } catch (_) { showJoinError("Couldn't reach the class."); return; }
+    joinAttempt = { code, name, nick };
     let synced = false;
     ws.onmessage = async (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
       if (m.type === 'sync') {
         synced = true;
-        live = { role: 'student', ws, code: m.code, count: m.count, seats: m.seats || [], looks: m.looks || {}, seat: m.seat };
-        try { localStorage.setItem(NAME_KEY, name); } catch (_) {}
+        live = { role: 'student', ws, code: m.code, count: m.count, seats: m.seats || [], looks: m.looks || {}, nicks: m.nicks || {}, raised: m.raised || [], seat: m.seat, nick: m.nick };
+        try { localStorage.setItem(NAME_KEY, name); if (nick) localStorage.setItem(NICK_KEY, nick); } catch (_) {}
         const js = $('#joinSheet'); if (js.open) js.close();
         if (m.state && m.state.room && m.state.room !== room) { room = m.state.room; if (scene3d) scene3d.applyRoom(); }
         if (scene3d) scene3d.setView(scene3d.view, true);
@@ -1318,11 +1581,14 @@
         if (!T.topic || T.topic.id !== m.topic.id) await loadTopic(m.topic.id);
         strokes = m.strokes || [];
         follow((live && live.lastState) || m.state || {}, true);
-        toast(`You're in. Your seat is ready, ${name}.`);
+        toast(m.nick ? `You're in. Classmates see you as ${m.nick}.` : `You're in. Your seat is ready, ${name}.`, 4500);
       } else if (m.type === 'state') { if (live) live.lastState = m; follow(m); }
       else if (m.type === 'stroke') { strokes.push({ beat: m.beat, color: m.color, pts: m.pts }); drawBoard(); }
       else if (m.type === 'clear') { strokes = strokes.filter((s) => s.beat !== m.beat); drawBoard(); }
-      else if (m.type === 'presence') { if (live) { live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; paintLive(); if (m.host === false) setCap('Your teacher stepped away. Stay in your seat.'); } }
+      else if (m.type === 'presence') { if (live) { live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; live.nicks = m.nicks || {}; live.raised = m.raised || []; paintLive(); if (m.host === false) setCap('Your teacher stepped away. Stay in your seat.'); } }
+      else if (m.type === 'hands') { if (live) { live.raised = m.raised || []; if (scene3d) scene3d.paintTags(); paintControls(); } }
+      else if (m.type === 'lowered') { toast('Your teacher lowered your hand.'); }
+      else if (m.type === 'clap') { cheerFor(m.seat, m.n); }
       else if (m.type === 'react') { if (scene3d) scene3d.floatEmoji(m.emoji, m.seat); }
       else if (m.type === 'hand:sent') toast('Sent to your teacher.');
       else if (m.type === 'answer') showSharedAnswer(m);
@@ -1340,7 +1606,7 @@
         live = null; paintLive();
         if (ev.code === 4000 || ev.code === 4008) return;
         toast('Lost the connection to the class. Rejoining…', 3000);
-        setTimeout(() => { if (!live && joinAttempt) joinClass(joinAttempt.code, joinAttempt.name); }, 2000);
+        setTimeout(() => { if (!live && joinAttempt) joinClass(joinAttempt.code, joinAttempt.name, joinAttempt.nick); }, 2000);
       }
     };
   }
@@ -1564,23 +1830,55 @@
     $('#liveRoster').addEventListener('click', (e) => { const b = e.target.closest('[data-kick]'); if (b) send({ type: 'kick', id: b.dataset.kick }); });
     $('#liveHands').addEventListener('click', (e) => {
       const r = e.target.closest('[data-replyhand]');
-      if (r && live) { const h = live.hands[Number(r.dataset.replyhand)]; if (h) { closeSheet('#liveSheet'); openTalk(Voice.supported, { id: h.id, name: h.name }); } return; }
+      if (r && live) { const h = live.hands[Number(r.dataset.replyhand)]; if (h) { send({ type: 'lower', id: h.id }); closeSheet('#liveSheet'); openTalk(Voice.supported, { id: h.id, name: h.name }); } return; }
       const b = e.target.closest('[data-askhand]'); if (!b || !live) return;
       const h = live.hands[Number(b.dataset.askhand)]; if (!h || !h.text) return;
+      send({ type: 'lower', id: h.id });
       closeSheet('#liveSheet'); askAthena(h.text, h.name || 'A classmate');
     });
     $('#joinForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const code = $('#joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       const name = $('#joinName').value.trim();
+      const NK = window.BoardsyNick;
+      const nick = NK ? NK.clean($('#joinNick').value) : $('#joinNick').value.trim().slice(0, 16);
       $('#joinError').hidden = true;
       if (code.length !== 6) { $('#joinError').textContent = 'The class code has 6 letters and numbers.'; $('#joinError').hidden = false; return; }
       if (!name) { $('#joinError').textContent = 'Type your first name.'; $('#joinError').hidden = false; return; }
-      joinClass(code, name);
+      if (!nick) { $('#joinError').textContent = 'Pick a nickname for your seat.'; $('#joinError').hidden = false; $('#joinNick').focus(); return; }
+      if (NK && !NK.ok(nick)) { $('#joinError').textContent = 'Please pick a friendlier nickname.'; $('#joinError').hidden = false; $('#joinNick').focus(); return; }
+      joinClass(code, name, nick);
     });
     $$('#reactRow [data-emoji]').forEach((b) => b.addEventListener('click', () => {
       send({ type: 'react', emoji: b.dataset.emoji });
     }));
+    // Clap for a great explanation: everyone in the class sees the stage celebrate.
+    let lastClap = 0;
+    $('#clapBtn').addEventListener('click', () => {
+      const now = Date.now();
+      const b = $('#clapBtn'); b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
+      if (now - lastClap < 1200) return;
+      lastClap = now;
+      wakeAudio();
+      if (live && live.ws && live.ws.readyState === 1) send({ type: 'clap' });
+      else cheerFor(null, 1, true);
+    });
+    $('#handBtn').addEventListener('click', () => {
+      if (!isStudent()) return;
+      const up = !myHandUp();
+      send({ type: 'raise', up });
+      // Show it straight away; the room confirms it a moment later.
+      const r = new Set(live.raised || []); if (up) r.add(live.seat); else r.delete(live.seat);
+      live.raised = [...r];
+      if (scene3d) scene3d.paintTags();
+      paintControls();
+      if (up) toast('Your hand is up. Everyone in the class can see it.');
+    });
+    $('#liveRoster').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lower]'); if (!b || !isHost()) return;
+      send({ type: 'lower', id: b.dataset.lower });
+    });
+    $('#lowerAll').addEventListener('click', () => { if (isHost()) send({ type: 'lower', id: 'all' }); });
     $$('.th-views [data-view]').forEach((b) => b.addEventListener('click', () => { if (scene3d) scene3d.setView(b.dataset.view); }));
     $('#roomBtn').addEventListener('click', () => {
       room = room === 'theater' ? 'classroom' : 'theater';
@@ -1637,6 +1935,7 @@
   if (joinCode || qs.has('join')) {
     $('#joinCode').value = joinCode;
     $('#joinName').value = localStorage.getItem(NAME_KEY) || '';
+    $('#joinNick').value = localStorage.getItem(NICK_KEY) || '';
     setCap('Type your name to take your seat in the class.');
     openSheet('#joinSheet');
     setTimeout(() => (joinCode ? $('#joinName') : $('#joinCode')).focus(), 60);
@@ -1656,5 +1955,5 @@
   }
 
   // For tests.
-  window.__theater = { T, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, follow };
+  window.__theater = { T, cheerFor, myHandUp, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, get scene() { return scene3d; }, follow };
 })();
