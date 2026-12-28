@@ -727,15 +727,66 @@
 
     // ---- the theater ----
     const theater = new THREE.Group(); scene.add(theater);
-    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), mat(0x2a1245));
+    // A canvas texture, drawn in code (our own, nothing to download).
+    const paintTex = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g2 = c.getContext('2d'); if (g2) paint(g2, w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+    // A classic theater carpet: deep red with a small gold diamond pattern.
+    const carpetTex = paintTex(128, 128, (c, w, h) => {
+      c.fillStyle = '#5a1a2c'; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(0,0,0,0.18)'; for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 2);
+      c.strokeStyle = 'rgba(231,184,92,0.55)'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(w / 2, 10); c.lineTo(w - 10, h / 2); c.lineTo(w / 2, h - 10); c.lineTo(10, h / 2); c.closePath(); c.stroke();
+      c.fillStyle = 'rgba(231,184,92,0.7)'; c.beginPath(); c.arc(w / 2, h / 2, 6, 0, Math.PI * 2); c.fill();
+      [[0, 0], [w, 0], [0, h], [w, h]].forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill(); });
+    });
+    carpetTex.repeat.set(24, 24);
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ map: carpetTex }));
     carpet.rotation.x = -Math.PI / 2; theater.add(carpet);
     box(20, 1.2, 7.4, 0x2e1a4f, 0, 0.6, -4.6, theater);                  // stage
     box(20.2, 0.12, 0.3, 0xf59e0b, 0, 1.2, -0.95, theater);              // stage edge
     box(44, 18, 0.5, 0x22124a, 0, 9, -8.6, theater);                     // back wall
-    [-1, 1].forEach((s) => {
-      box(0.5, 18, 34, 0x2a1650, 15 * s, 9, 8, theater);                 // side walls
-      box(1.4, 12, 1, 0x4c1d95, 10.6 * s, 6, -1, theater);               // proscenium
+    // Side walls: warm wood below, soft fabric panels with gold trim above.
+    const wallTex = paintTex(512, 256, (c, w, h) => {
+      const g2 = c.createLinearGradient(0, 0, 0, h);
+      g2.addColorStop(0, '#3b1f5c'); g2.addColorStop(1, '#4a2470');
+      c.fillStyle = g2; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4; i += 1) {                                   // fabric panels
+        const x = i * 128 + 14; const pw = 100; const y = 18; const ph = h * 0.66 - 30;
+        const pg = c.createLinearGradient(x, 0, x + pw, 0);
+        pg.addColorStop(0, '#6b3a8f'); pg.addColorStop(0.5, '#7d48a3'); pg.addColorStop(1, '#6b3a8f');
+        c.fillStyle = pg; c.fillRect(x, y, pw, ph);
+        c.fillStyle = 'rgba(255,255,255,0.05)'; for (let yy = y; yy < y + ph; yy += 6) c.fillRect(x, yy, pw, 2);
+        c.strokeStyle = '#d9a441'; c.lineWidth = 3; c.strokeRect(x, y, pw, ph);
+      }
+      const wy = h * 0.66;                                               // wood wainscot
+      c.fillStyle = '#6b3a24'; c.fillRect(0, wy, w, h - wy);
+      for (let x = 0; x < w; x += 32) { c.fillStyle = (x / 32) % 2 ? 'rgba(0,0,0,0.12)' : 'rgba(255,220,180,0.06)'; c.fillRect(x, wy, 32, h - wy); }
+      c.fillStyle = '#d9a441'; c.fillRect(0, wy - 4, w, 6);              // gold rail
+      c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(0, h - 10, w, 10);
     });
+    wallTex.repeat.set(2.2, 1);
+    const wallMat = new THREE.MeshLambertMaterial({ map: wallTex });
+    const haloTex = paintTex(64, 64, (c) => { const r = c.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,214,150,0.9)'); r.addColorStop(1, 'rgba(255,214,150,0)'); c.fillStyle = r; c.fillRect(0, 0, 64, 64); });
+    const haloMat = new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+    // The back wall behind the last row, with a glowing exit sign over the aisle.
+    box(30, 18, 0.5, wallMat, 0, 9, 19.5, theater);
+    const exitTex = paintTex(128, 48, (c, w, h) => { c.fillStyle = '#065f46'; c.fillRect(0, 0, w, h); c.fillStyle = '#6ee7b7'; c.font = 'bold 30px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('EXIT', w / 2, h / 2 + 1); });
+    exitTex.wrapS = exitTex.wrapT = THREE.ClampToEdgeWrapping;
+    const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.52), new THREE.MeshBasicMaterial({ map: exitTex }));
+    exitSign.rotation.y = Math.PI; exitSign.position.set(0, 8.2, 19.2); theater.add(exitSign);
+    [-1, 1].forEach((s) => {
+      box(0.5, 18, 34, wallMat, 15 * s, 9, 8, theater);                  // side walls
+      box(1.4, 12, 1, 0x4c1d95, 10.6 * s, 6, -1, theater);               // proscenium
+      // Glowing wall lamps along each side.
+      for (let z = 2.5; z <= 17; z += 4.8) {
+        box(0.12, 0.7, 0.5, 0xd9a441, 14.68 * s, 5.4, z, theater);
+        const glowLamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
+        glowLamp.scale.set(0.5, 1.2, 1); glowLamp.position.set(14.55 * s, 5.85, z); theater.add(glowLamp);
+        const halo = new THREE.Mesh(new THREE.CircleGeometry(1.3, 24), haloMat);
+        halo.rotation.y = -s * Math.PI / 2; halo.position.set(14.72 * s, 5.9, z); theater.add(halo);
+      }
+    });
+    // A little warm light over the seats, so the room isn't lost in the dark.
+    const houseLight = new THREE.PointLight(0xffc98a, 0.55, 30, 1.6); houseLight.position.set(0, 9, 12); scene.add(houseLight);
     box(22.6, 1.6, 1, 0x4c1d95, 0, 12.4, -1, theater);
     // Curtains: a stripe texture gives them folds.
     const cc = document.createElement('canvas'); cc.width = 256; cc.height = 4;
@@ -827,7 +878,9 @@
     const ROWS = 8;
     for (let r = 0; r < ROWS; r += 1) {
       const h = ROW_Y(r) + 0.01;
-      box(28, h, 1.7, 0x2a1245, 0, h / 2, ROW_Z(r), theater);
+      box(28, h, 1.7, 0x3a1424, 0, h / 2, ROW_Z(r), theater);
+      // A soft step light along the front of each row.
+      if (r) box(27.6, 0.05, 0.05, new THREE.MeshBasicMaterial({ color: 0xffb35c }), 0, h - 0.04, ROW_Z(r) - 0.86, theater);
       for (let c = 0; c < 16; c += 1) {
         const x = (c < 8 ? -1 : 1) * (1.6 + (c % 8) * 1.45);
         SEATS.push({ x, y: ROW_Y(r), z: ROW_Z(r), r });
@@ -835,14 +888,45 @@
     }
     // Fill from the front and the middle first.
     SEATS.sort((a, b) => a.r - b.r || Math.abs(a.x) - Math.abs(b.x) || a.x - b.x);
-    const seatBase = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.3, 1.0), mat(0x5b21b6), SEATS.length);
-    const seatBack = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 1.05, 0.2), mat(0x4c1d95), SEATS.length);
-    const m4 = new THREE.Matrix4();
-    SEATS.forEach((s, i) => {
-      m4.makeTranslation(s.x, s.y + 0.5, s.z); seatBase.setMatrixAt(i, m4);
-      m4.makeTranslation(s.x, s.y + 1.0, s.z + 0.5); seatBack.setMatrixAt(i, m4);
+    // Red velvet, with a soft sheen and stitched channels on the back.
+    const velvet = paintTex(64, 128, (c, w, h) => {
+      const g2 = c.createLinearGradient(0, 0, w, 0);
+      g2.addColorStop(0, '#8f1d33'); g2.addColorStop(0.5, '#c8304a'); g2.addColorStop(1, '#8f1d33');
+      c.fillStyle = g2; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(60,0,10,0.35)'; [w / 3, (2 * w) / 3].forEach((x) => c.fillRect(x - 1, 8, 2, h - 16));
+      const top = c.createLinearGradient(0, 0, 0, h); top.addColorStop(0, 'rgba(255,255,255,0.12)'); top.addColorStop(1, 'rgba(0,0,0,0.15)');
+      c.fillStyle = top; c.fillRect(0, 0, w, h);
     });
-    theater.add(seatBase, seatBack);
+    const velvetMat = new THREE.MeshLambertMaterial({ map: velvet });
+    const cushionMat = mat(0xb02a42);
+    const seatCount = SEATS.length;
+    const chairParts = [
+      // [geometry, material, x, y, z, rotX]
+      [new THREE.BoxGeometry(1.12, 0.2, 0.9), cushionMat, 0, 0.55, -0.02, 0],                     // seat cushion
+      [new THREE.CylinderGeometry(0.1, 0.1, 1.12, 12), cushionMat, 0, 0.55, -0.47, 0, true],       // rounded front edge
+      [new THREE.BoxGeometry(1.12, 0.95, 0.22), velvetMat, 0, 1.08, 0.46, 0.12],                  // backrest
+      [new THREE.CylinderGeometry(0.11, 0.11, 1.12, 12), velvetMat, 0, 1.56, 0.52, 0, true],       // rounded top of the back
+      [new THREE.BoxGeometry(1.16, 0.06, 0.06), mat(0xd9a441), 0, 1.68, 0.52, 0],                  // gold trim on top
+      [new THREE.BoxGeometry(0.14, 0.12, 0.95), mat(0x2b1a14), -0.64, 0.8, 0.0, 0],                // armrest
+      [new THREE.BoxGeometry(0.1, 0.42, 0.7), mat(0x3d2418), -0.64, 0.55, 0.05, 0],                // arm side
+      [new THREE.BoxGeometry(0.9, 0.36, 0.7), mat(0x241214), 0, 0.27, 0.05, 0],                    // base
+    ];
+    const m4 = new THREE.Matrix4(); const rot = new THREE.Matrix4(); const off = new THREE.Matrix4();
+    chairParts.forEach(([geo, material, x, y, z, rx, sideways]) => {
+      if (sideways) geo.rotateZ(Math.PI / 2);
+      const im = new THREE.InstancedMesh(geo, material, seatCount);
+      SEATS.forEach((st, i) => {
+        m4.makeTranslation(st.x + x, st.y + y, st.z + z);
+        if (rx) { rot.makeRotationX(rx); m4.multiply(rot); }
+        im.setMatrixAt(i, m4);
+      });
+      theater.add(im);
+    });
+    // Each seat has an arm on its left, so the seat at the right end of each block gets one more.
+    const endArms = SEATS.filter((st) => Math.abs(st.x + 1.6) < 0.01 || Math.abs(st.x - (1.6 + 7 * 1.45)) < 0.01);
+    const endArm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.12, 0.95), mat(0x2b1a14), endArms.length);
+    endArms.forEach((st, i) => { off.makeTranslation(st.x + 0.64, st.y + 0.8, st.z); endArm.setMatrixAt(i, off); });
+    theater.add(endArm);
 
     // ---- the classroom ----
     const classroom = new THREE.Group(); classroom.visible = false; scene.add(classroom);
