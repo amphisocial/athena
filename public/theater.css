@@ -203,3 +203,7 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 .th-seg button[aria-pressed="true"] { background: #6d28d9; color: #fff; }
 .th-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .th-two[hidden] { display: none; }
+
+/* Try again, in the caption when a lesson didn't load */
+.th-retry { display: inline-block; margin-left: 8px; padding: 6px 14px; border: 0; border-radius: 999px; background: #7c3aed; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.th-retry:focus-visible { outline: 3px solid #c4b5fd; outline-offset: 2px; }

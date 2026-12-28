@@ -161,6 +161,8 @@
     ['Athena is thinking…', 'Atenea está pensando…', 'Athéna réfléchit…'],
     ['Let me get the lesson ready…', 'Déjame preparar la lección…', 'Je prépare la leçon…'],
     ['Getting the lesson ready…', 'Preparando la lección…', 'Préparation de la leçon…'],
+    ['Still getting the lesson ready. Advanced topics can take a little longer…', 'Sigo preparando la lección. Los temas avanzados pueden tardar un poco más…', 'Je prépare encore la leçon. Les sujets avancés peuvent prendre un peu plus de temps…'],
+    ['This lesson is taking too long to get ready.', 'Esta lección está tardando demasiado en prepararse.', 'Cette leçon met trop de temps à se préparer.'],
     ['Let me think about the best way to explain this…', 'Déjame pensar la mejor forma de explicarlo…', 'Laisse-moi trouver la meilleure façon d’expliquer…'],
     ['No problem. Let\'s try it a simpler way…', 'Tranquilo. Probemos de una forma más sencilla…', 'Pas de souci. Essayons plus simplement…'],
     ['Athena couldn\'t explain this topic right now.', 'Atenea no pudo explicar este tema ahora.', 'Athéna n’a pas pu expliquer ce sujet pour le moment.'],

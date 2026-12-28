@@ -306,8 +306,8 @@
   // ---- captions, controls, toasts ---------------------------------------------------
   function setCap(html) { $('#cap').innerHTML = html; }
   function capForStep() {
-    if (T.loading) return setCap('Let me get the lesson ready…');
-    if (T.error) return setCap(esc(T.error));
+    if (T.loading) return setCap(T.slow ? 'Still getting the lesson ready. Advanced topics can take a little longer…' : 'Let me get the lesson ready…');
+    if (T.error) return setCap(`${esc(T.error)}${T.retryId ? ' <button type="button" class="th-retry" data-retry>Try again</button>' : ''}`);
     if (!T.lesson) return setCap(`Pick a topic and ${esc(teacherName())} will explain it on the big board.`);
     const t = textFor(T.step) || (T.step < 0 ? `Let's learn ${T.topic ? T.topic.title : 'this topic'}.` : '…');
     const hint = (s) => ` <span class="th-q" style="display:inline;margin:0">${s}</span>`;
@@ -547,32 +547,56 @@
   }
 
   // ---- loading a lesson --------------------------------------------------------------
-  async function postJson(url, body) {
-    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong. Try again.'), { data: d });
-    return d;
+  // ms, when given, is how long to wait before giving up (the error has slow: true).
+  async function postJson(url, body, ms) {
+    const ctl = ms && window.AbortController ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
+    try {
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(d.error || 'Something went wrong. Try again.'), { data: d });
+      return d;
+    } catch (e) {
+      if (ctl && ctl.signal.aborted) throw Object.assign(new Error(SLOW_LESSON), { slow: true });
+      throw e;
+    } finally { clearTimeout(timer); }
   }
 
+  // A lesson never keeps a student waiting forever: after a while the caption says
+  // it's still coming, and past LESSON_WAIT_MS it stops with a Try again button.
+  const LESSON_WAIT_MS = 60000;
+  const STILL_LOADING_MS = 12000;
+  const SLOW_LESSON = 'This lesson is taking too long to get ready.';
+  let loadSeq = 0;
   async function loadTopic(id) {
     hush();
-    Object.assign(T, { topic: null, lesson: null, step: -1, playing: false, reveal: false, answer: null, loading: true, error: '' });
+    const seq = ++loadSeq;
+    Object.assign(T, { topic: null, lesson: null, step: -1, playing: false, reveal: false, answer: null, loading: true, slow: false, error: '', retryId: '' });
     strokes = isStudent() ? strokes : [];
     drawBoard(); capForStep(); paintControls();
+    const still = setTimeout(() => { if (seq === loadSeq && T.loading) { T.slow = true; capForStep(); } }, STILL_LOADING_MS);
+    let d = null; let err = null;
     try {
-      const d = await postJson('/api/tutor/explain', { topicId: id, style: 'normal' });
-      T.topic = d.topic; T.lesson = d.lesson;
-      if (!T.lesson || !Array.isArray(T.lesson.beats)) throw new Error("Athena couldn't explain this topic right now.");
-    } catch (e) {
+      d = await postJson('/api/tutor/explain', { topicId: id, style: 'normal' }, LESSON_WAIT_MS);
+      if (!d.lesson || !Array.isArray(d.lesson.beats)) throw new Error("Athena couldn't explain this topic right now.");
+    } catch (e) { err = e; }
+    clearTimeout(still);
+    // Another topic was picked while this one loaded: that one wins.
+    if (seq !== loadSeq) return false;
+    if (err) {
       T.lesson = null;
-      if (e.data && e.data.topic) T.topic = e.data.topic;
-      T.error = e.message || "Athena couldn't load this topic. Try again in a minute.";
+      if (err.data && err.data.topic) T.topic = err.data.topic;
+      T.error = err.message || "Athena couldn't load this topic. Try again in a minute.";
+      T.retryId = id;
+    } else {
+      T.topic = d.topic; T.lesson = d.lesson;
     }
-    T.loading = false;
+    T.loading = false; T.slow = false;
     if (scene3d) scene3d.stepModel();
     drawBoard(); capForStep(); paintControls();
     return !T.error;
   }
+  function retryTopic() { if (T.retryId && !T.loading) loadTopic(T.retryId); }
 
   // ---- asking ------------------------------------------------------------------------
   // A student asks out loud (or types). The stage teacher answers, then shows it:
@@ -1826,6 +1850,7 @@
   // ---- wiring ---------------------------------------------------------------------------
   function wire() {
     $('#playBtn').addEventListener('click', () => (T.playing ? pause() : play()));
+    $('#cap').addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) retryTopic(); });
     $('#nextBtn').addEventListener('click', next);
     $('#choiceRow').addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) pickChoice(Number(b.dataset.pick)); });
     $('#againBtn').addEventListener('click', restart);
@@ -2040,5 +2065,5 @@
   }
 
   // For tests.
-  window.__theater = { T, cheerFor, myHandUp, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, get scene() { return scene3d; }, follow };
+  window.__theater = { T, cheerFor, myHandUp, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, retryTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, get scene() { return scene3d; }, follow };
 })();
