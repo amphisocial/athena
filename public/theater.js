@@ -103,6 +103,9 @@
   const lastStep = () => (hasCheck() ? nBeats() : nBeats() - 1);
   const isStudent = () => Boolean(live && live.role === 'student');
   const isHost = () => Boolean(live && live.role === 'host');
+  // Only teachers start a live class. Students and parents join one with a code.
+  // (The role is the one picked on the start page; with none picked we don't block.)
+  const canHost = () => !profile.role || profile.role === 'teacher';
   const page = () => (T.answer ? -2 : T.step);
 
   function textFor(step) {
@@ -409,7 +412,9 @@
     $('#muteBtn').setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
     $('#reactRow').hidden = !T.topic;
     $('#emojiRow').hidden = !student;
-    $('#handBtn').hidden = !student;
+    // Everyone but the teacher of a live class can raise a hand. On your own, the
+    // stage teacher answers it; in a live class, the whole room sees it go up.
+    $('#handBtn').hidden = isHost();
     const up = myHandUp();
     $('#handBtn').setAttribute('aria-pressed', String(up));
     $('#handBtn').setAttribute('aria-label', up ? 'Put your hand down' : 'Raise your hand');
@@ -417,7 +422,7 @@
     $('#topicsBtn').disabled = Boolean(live);
     $('#topicsBtn').title = live ? 'End the live class to change topic' : '';
     $('#liveBtn').hidden = student;
-    $('#liveBtn').textContent = isHost() ? 'Class code' : 'Live class';
+    $('#liveBtn').textContent = isHost() ? 'Class code' : canHost() ? 'Live class' : 'Join a class';
     const pill = $('#livePill');
     pill.hidden = !live || !live.code;
     if (live && live.code) pill.textContent = isHost() ? `LIVE · ${live.code} · ${live.count || 0}` : `LIVE · ${live.count || 0} here`;
@@ -1476,6 +1481,7 @@
     const link = `${location.origin}/theater?join=${live.code}`;
     $('#liveCode').textContent = live.code;
     $('#liveLinkText').textContent = `${location.host}/theater?join=${live.code}`;
+    $('#liveTry').href = `/theater?join=${live.code}`;
     const qr = `/qr?d=${encodeURIComponent(link)}`;
     if ($('#liveQr').getAttribute('src') !== qr) $('#liveQr').src = qr;
     $('#liveCount').textContent = String(live.count || 0);
@@ -1487,9 +1493,43 @@
     $('#liveHands').innerHTML = (live.hands || []).slice(-8).reverse().map((h, i) => `<li><b>${esc(h.name)}</b>${esc(h.text || 'raised a hand')}${h.text ? ` <br><button type="button" data-askhand="${(live.hands.length - 1) - i}">${esc(teacherName())} answers on the board</button> <button type="button" data-replyhand="${(live.hands.length - 1) - i}">🎤 Answer myself</button>` : ''}</li>`).join('');
   }
 
+  // ---- who may teach live: a signed-in teacher account ----
+  let me;   // undefined = not asked yet, null = signed out
+  const isKid = (u) => /@kids\.boardsy\.invalid$/.test(String((u && u.email) || ''));
+  async function whoAmI() {
+    if (me !== undefined) return me;
+    try { const r = await fetch('/api/me', { credentials: 'same-origin' }); const d = await r.json(); me = (d && d.user) || null; } catch (_) { me = null; }
+    return me;
+  }
+  const teachState = { mode: 'new' };
+  function teachMode(mode) {
+    teachState.mode = mode === 'old' ? 'old' : 'new';
+    const isNew = teachState.mode === 'new';
+    document.querySelectorAll('#teachSheet [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === teachState.mode)));
+    $('#teachNameRow').hidden = !isNew;
+    $('#tPass').setAttribute('autocomplete', isNew ? 'new-password' : 'current-password');
+    $('#teachPassNote').hidden = !isNew;
+    $('#teachGo').textContent = isNew ? 'Create my account and start' : 'Sign in and start';
+    $('#teachError').hidden = true;
+  }
+  function openTeach(mode) {
+    closeSheet('#liveSheet');
+    teachMode(mode || teachState.mode);
+    openSheet('#teachSheet');
+    setTimeout(() => (teachState.mode === 'new' ? $('#tFirst') : $('#tEmail')).focus(), 60);
+  }
+  async function goLive() {
+    if (!canHost()) { closeSheet('#liveSheet'); openJoin(''); return; }
+    const u = await whoAmI();
+    if (!u) { openTeach(); return; }
+    if (isKid(u)) { closeSheet('#liveSheet'); toast('Live classes are started by teachers. Join one with a class code.', 6000); openJoin(''); return; }
+    startHost(null);
+  }
+
   let retry = 0;
   function startHost(resume) {
     if (!T.topic && !resume) return;
+    if (!canHost()) { openJoin(''); return; }
     const q = resume ? { host: '1', code: resume.code, token: resume.token } : { host: '1', t: T.topic.id, room };
     let ws;
     try { ws = new WebSocket(wsUrl(q)); } catch (_) { toast("Live classes need a connection to Boardsy's server."); return; }
@@ -1498,9 +1538,12 @@
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (_) { return; }
       if (m.type === 'sync') {
+        const first = !synced && !resume;
         synced = true; retry = 0;
         live.code = m.code; live.token = m.token; live.count = m.count; live.seats = m.seats || []; live.looks = m.looks || {}; live.nicks = m.nicks || {}; live.raised = m.raised || [];
         try { sessionStorage.setItem(HOST_KEY, JSON.stringify({ code: m.code, token: m.token, t: m.topic && m.topic.id })); } catch (_) {}
+        // The teacher has no seat, so tell them where the student tools show up.
+        if (first) toast(`You're live. Students who join with ${m.code} pick a nickname and get ✋ Hand and 👏 Clap.`, 7000);
         if (resume) {
           // Back after a reload or a dropped connection: the room remembers the step and the pen marks.
           const pick = () => {
@@ -1537,6 +1580,8 @@
       if (ev.code === 4004 || ev.code === 4009 || ev.code === 4013 || (!synced && !resume)) {
         const why = ev.reason || "The live class couldn't start.";
         live = null; try { sessionStorage.removeItem(HOST_KEY); } catch (_) {}
+        if (ev.code === 4010) { me = null; paintLive(); openTeach(); return; }
+        if (ev.code === 4011) { toast('Live classes are started by teachers. Join one with a class code.', 6000); paintLive(); openJoin(''); return; }
         if (ev.code !== 4009) toast(why, 5000); else toast('This class is now open in another tab.', 5000);
         paintLive(); return;
       }
@@ -1819,8 +1864,35 @@
     $('#gradeSel').addEventListener('change', () => { pickGrade = Number($('#gradeSel').value); openTopics(); });
     $('#topicSheet .th-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-subject]'); if (!b) return; pickSubject = b.dataset.subject; openTopics(); });
     $('#topicList').addEventListener('click', (e) => { const b = e.target.closest('[data-topic]'); if (b) chooseTopic(b.dataset.topic); });
-    $('#liveBtn').addEventListener('click', () => { paintLive(); openSheet('#liveSheet'); });
-    $('#liveGo').addEventListener('click', () => startHost(null));
+    $('#liveBtn').addEventListener('click', () => {
+      if (!isHost() && !canHost()) { openJoin(''); return; }
+      paintLive(); openSheet('#liveSheet');
+    });
+    $('#liveGo').addEventListener('click', () => goLive());
+    document.querySelectorAll('#teachSheet [data-mode]').forEach((b) => b.addEventListener('click', () => teachMode(b.dataset.mode)));
+    $('#teachForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const isNew = teachState.mode === 'new';
+      const err = (msg) => { $('#teachError').textContent = msg; $('#teachError').hidden = false; };
+      $('#teachError').hidden = true;
+      const body = { email: $('#tEmail').value.trim(), password: $('#tPass').value };
+      if (isNew) { body.firstName = $('#tFirst').value.trim(); body.lastName = $('#tLast').value.trim(); }
+      if (isNew && !body.firstName) { err('Type your first name.'); $('#tFirst').focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) { err('Type your school or work email.'); $('#tEmail').focus(); return; }
+      if (!body.password) { err('Type a password.'); $('#tPass').focus(); return; }
+      const btn = $('#teachGo'); btn.disabled = true;
+      try {
+        const r = await fetch(isNew ? '/api/auth/register' : '/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.user) { err(data.error || "That didn't work. Try again."); return; }
+        me = data.user;
+        closeSheet('#teachSheet');
+        if (isKid(me)) { toast('Live classes are started by teachers. Join one with a class code.', 6000); openJoin(''); return; }
+        toast(isNew ? `Welcome, ${me.firstName || 'teacher'}. Starting your class…` : 'Signed in. Starting your class…', 3000);
+        startHost(null);
+      } catch (_) { err("Couldn't reach Boardsy. Check the connection and try again."); }
+      finally { btn.disabled = false; }
+    });
     $('#liveEnd').addEventListener('click', endLive);
     $('#liveCopy').addEventListener('click', async () => {
       if (!live) return;
@@ -1864,7 +1936,16 @@
       else cheerFor(null, 1, true);
     });
     $('#handBtn').addEventListener('click', () => {
-      if (!isStudent()) return;
+      if (isHost()) return;
+      if (!isStudent()) {
+        // On your own: the stage teacher sees your hand and listens for the question.
+        const b = $('#handBtn'); b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
+        const who = avInfo().name || 'Your teacher';
+        setCap(`✋ ${esc(who)} sees your hand. What's your question?`);
+        openTalk(Voice.supported);
+        $('#askTitle').textContent = `✋ ${who} sees your hand`;
+        return;
+      }
       const up = !myHandUp();
       send({ type: 'raise', up });
       // Show it straight away; the room confirms it a moment later.
@@ -1932,14 +2013,18 @@
   const joinCode = (qs.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const savedHost = loadJSON(sessionStorage, HOST_KEY);
   const t = qs.get('t');
-  if (joinCode || qs.has('join')) {
-    $('#joinCode').value = joinCode;
+  function openJoin(code) {
+    $('#joinCode').value = code;
     $('#joinName').value = localStorage.getItem(NAME_KEY) || '';
     $('#joinNick').value = localStorage.getItem(NICK_KEY) || '';
-    setCap('Type your name to take your seat in the class.');
+    $('#joinError').hidden = true;
+    setCap(code ? 'Type your name to take your seat in the class.' : 'Type the class code from your teacher to take your seat.');
     openSheet('#joinSheet');
-    setTimeout(() => (joinCode ? $('#joinName') : $('#joinCode')).focus(), 60);
-  } else if (savedHost && savedHost.code && (!t || t === savedHost.t)) {
+    setTimeout(() => (code ? $('#joinName') : $('#joinCode')).focus(), 60);
+  }
+  if (joinCode || qs.has('join')) {
+    openJoin(joinCode);
+  } else if (savedHost && savedHost.code && canHost() && (!t || t === savedHost.t)) {
     // Came back to a live class this tab was running.
     startHost({ code: savedHost.code, token: savedHost.token });
   } else if (t) {
@@ -1947,7 +2032,7 @@
     const ask = qs.get('ask');
     if (ask && history.replaceState) history.replaceState(history.state, '', location.pathname + location.search.replace(/([?&])ask=[^&]*(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, ''));
     loadTopic(t).then((ok) => {
-      if (ok && qs.get('live') === '1') { paintLive(); openSheet('#liveSheet'); }
+      if (ok && qs.get('live') === '1' && canHost()) { paintLive(); openSheet('#liveSheet'); }
       if (ok && ask) askAthena(ask.slice(0, 500));
     });
   } else {

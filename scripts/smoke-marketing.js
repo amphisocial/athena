@@ -18,7 +18,7 @@ function get(p) {
     const req = http.get(`${BASE}${p}`, (res) => {
       let body = '';
       res.on('data', (c) => { body += c; });
-      res.on('end', () => resolve({ status: res.statusCode, body, type: res.headers['content-type'] || '' }));
+      res.on('end', () => resolve({ status: res.statusCode, body, type: res.headers['content-type'] || '', location: res.headers.location || '' }));
     });
     req.on('error', reject);
     req.setTimeout(8000, () => { req.destroy(new Error('timeout')); });
@@ -51,9 +51,19 @@ function ok(name, cond, detail) {
   console.log('server up\n');
 
   try {
-    console.log('homepage');
+    console.log('home is the language question');
+    for (const p of ['/', '/index.html', '/no-such-page']) {
+      const r = await get(p);
+      ok(`${p} goes to the language question`, r.status === 302 && r.location === '/start?restart=1', `status ${r.status} ${r.location}`);
+    }
     {
-      const r = await get('/');
+      const r = await get('/api/no-such-thing');
+      ok('an unknown API address is a 404, not a page', r.status === 404);
+    }
+
+    console.log('\nold homepage only opens to sign in');
+    {
+      const r = await get('/?login=1');
       ok('200', r.status === 200, `status ${r.status}`);
       ok('leads with the single positioning statement',
         /turns a teacher's explanation into a live simulation/i.test(r.body));
@@ -105,7 +115,7 @@ function ok(name, cond, detail) {
     console.log('\nAI Workbench + boards + founder-apply wiring');
     {
       // Founder button on the homepage must carry the founding flag + wire.
-      const home = await get('/');
+      const home = await get('/?login=1');
       ok('homepage has an "Apply as a founding teacher" button', /ctaFounding/.test(home.body) || /founding teacher/i.test(home.body));
       const landingJs = await get('/landing.js');
       ok('founder button sets the founding30 flag before signup', /founding30/.test(landingJs.body));
@@ -130,7 +140,7 @@ function ok(name, cond, detail) {
       // classes the JS emits.
       const page = await get('/interactive-newtons-laws-simulation');
       ok('lesson page links viz3d.css', /viz3d\.css/.test(page.body));
-      const home = await get('/');
+      const home = await get('/?login=1');
       ok('homepage links viz3d.css', /viz3d\.css/.test(home.body));
 
       const css = await get('/viz3d.css');
@@ -167,9 +177,9 @@ function ok(name, cond, detail) {
     {
       const h = await get('/api/health');
       ok('/api/health', h.status === 200);
-      // Unknown paths should still fall through to the SPA homepage.
+      // Unknown paths go to the language question, not the old homepage.
       const nf = await get('/some-unknown-path');
-      ok('unknown path falls back to homepage', nf.status === 200 && /AthenaBoard/.test(nf.body));
+      ok('unknown path goes to the language question', nf.status === 302 && nf.location === '/start?restart=1');
     }
   } catch (e) {
     fail++;

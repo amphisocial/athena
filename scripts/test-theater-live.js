@@ -10,15 +10,23 @@ const ok = (name, cond) => { if (cond) pass++; else fail++; console.log(`${cond 
 const TOPICS = { 'm7-a': { id: 'm7-a', title: 'Unit rates with fractions', grade: 7, subject: 'math', strand: 'Ratios' } };
 
 const server = http.createServer();
-const wss = attachTheaterWebSocket(server, { lookupTopic: async (id) => TOPICS[id] || null });
+// Stand-in for the account check in server.js: who=teacher may host, who=kid is a student account.
+const canHost = (req) => {
+  const c = String(req.headers.cookie || '');
+  if (/who=teacher/.test(c)) return { ok: true };
+  if (/who=kid/.test(c)) return { ok: false, code: 4011, why: 'Live classes are started by teachers' };
+  return { ok: false, code: 4010, why: 'Sign in as a teacher to start a live class' };
+};
+const wss = attachTheaterWebSocket(server, { lookupTopic: async (id) => TOPICS[id] || null, canHost });
 server.on('upgrade', (req, socket, head) => {
   if (new URL(req.url, 'http://x').pathname !== '/ws/theater') { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
-function client(query) {
+function client(query, who) {
   return new Promise((resolve) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/ws/theater?${new URLSearchParams(query)}`);
+    const headers = { cookie: `who=${who === undefined ? 'teacher' : who}` };
+    const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/ws/theater?${new URLSearchParams(query)}`, { headers });
     const c = { ws, msgs: [], closed: null };
     ws.on('message', (d) => c.msgs.push(JSON.parse(String(d))));
     ws.on('close', (code, reason) => { c.closed = { code, reason: String(reason) }; });
@@ -32,6 +40,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 server.listen(0, async () => {
   try {
+    const anon = await client({ host: '1', t: 'm7-a' }, '');
+    await wait(100);
+    ok('starting a class needs a signed-in teacher', anon.closed && anon.closed.code === 4010 && !anon.last('sync'));
+    const kid = await client({ host: '1', t: 'm7-a' }, 'kid');
+    await wait(100);
+    ok("a student's account can't start a class", kid.closed && kid.closed.code === 4011 && !kid.last('sync'));
+
     const bad = await client({ host: '1', t: 'nope' });
     await wait(100);
     ok('a class needs a real topic', bad.closed && bad.closed.code === 4004);
