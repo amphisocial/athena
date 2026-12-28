@@ -107,6 +107,8 @@ function clampNum(v, lo, hi) {
 function attachTheaterWebSocket(httpServer, deps) {
   void httpServer; // upgrades are routed centrally in server.js
   const { lookupTopic } = deps;
+  // Who may start a live class. Without a check (tests), anyone can.
+  const hostCheck = typeof deps.canHost === 'function' ? deps.canHost : () => ({ ok: true });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const rooms = new Map(); // code -> room
 
@@ -180,6 +182,9 @@ function attachTheaterWebSocket(httpServer, deps) {
           }
           if (room.host) { try { room.host.ws.close(4009, 'Opened somewhere else'); } catch (_) {} }
         } else {
+          // Only a signed-in teacher account starts a new class.
+          const allowed = hostCheck(req) || {};
+          if (!allowed.ok) { ws.close(allowed.code || 4010, allowed.why || 'Sign in as a teacher to start a live class'); return; }
           if (rooms.size >= MAX_ROOMS) { ws.close(4013, 'Too many live classes right now'); return; }
           const topic = await lookupTopic(String(q.get('t') || ''));
           if (!topic) { ws.close(4004, 'Topic not found'); return; }

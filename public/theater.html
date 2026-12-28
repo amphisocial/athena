@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=hands2" />
+  <link rel="stylesheet" href="/theater.css?v=hands5" />
   <script src="/i18n.js?v=nt1"></script>
 </head>
 <body data-page="theater">
@@ -132,7 +132,8 @@
     <div class="th-sheet-head"><h2 id="liveTitle">Live class</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
     <div id="liveStart">
       <p>Start a live class on <b id="liveTopic">this topic</b>. Your students open a link or scan a code and take a seat in the same theater. You lead: when you play, pause or move a step, Athena does it on every screen, and your pen marks show on their board too.</p>
-      <p class="th-small">Students type a first name to join. Only you see the names.</p>
+      <p class="th-small">You'll need a free teacher account (your name and email) to start. Students don't need one.</p>
+      <p class="th-small">Students type a first name and a nickname to join. Only you see the first names; the class sees the nicknames above each seat.</p>
       <button type="button" class="th-main" id="liveGo">Start the live class</button>
     </div>
     <div id="liveRun" hidden>
@@ -145,6 +146,8 @@
           <button type="button" class="th-ghost" id="liveCopy">Copy the link</button>
         </div>
       </div>
+      <p class="th-small th-tip">Students get ✋ Hand and 👏 Clap buttons and a nickname over their seat. To see what they see, join from another tab or phone.</p>
+      <a class="th-ghost th-try" id="liveTry" href="/theater" target="_blank" rel="noopener">Try it as a student</a>
       <h3><span id="liveCount">0</span> in the class</h3>
       <ul class="th-roster" id="liveRoster"></ul>
       <button type="button" class="th-ghost" id="lowerAll" hidden>Lower all hands</button>
@@ -154,10 +157,32 @@
     </div>
   </dialog>
 
+  <!-- Teachers sign in (or make an account) before starting a live class -->
+  <dialog class="th-sheet" id="teachSheet" aria-labelledby="teachTitle">
+    <form id="teachForm" novalidate>
+      <div class="th-sheet-head"><h2 id="teachTitle">Sign in to teach live</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+      <p>Live classes are for teachers. Make a free teacher account with your name and email, or sign in if you have one.</p>
+      <div class="th-seg" role="group" aria-label="Account">
+        <button type="button" data-mode="new" aria-pressed="true">New teacher</button>
+        <button type="button" data-mode="old" aria-pressed="false">I have an account</button>
+      </div>
+      <div class="th-two" id="teachNameRow">
+        <label class="th-field">First name <input id="tFirst" maxlength="60" autocomplete="given-name" /></label>
+        <label class="th-field">Last name <input id="tLast" maxlength="60" autocomplete="family-name" /></label>
+      </div>
+      <label class="th-field">Email <input id="tEmail" type="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" /></label>
+      <label class="th-field">Password <input id="tPass" type="password" maxlength="200" autocomplete="new-password" /></label>
+      <p class="th-small" id="teachPassNote">At least 8 characters, with a number.</p>
+      <p class="th-error" id="teachError" hidden></p>
+      <button type="submit" class="th-main" id="teachGo">Create my account and start</button>
+      <p class="th-small">Students don't need an account. They join with your class code.</p>
+    </form>
+  </dialog>
+
   <!-- Joining a live class -->
   <dialog class="th-sheet" id="joinSheet" aria-labelledby="joinTitle">
     <form id="joinForm" method="dialog">
-      <div class="th-sheet-head"><h2 id="joinTitle">Join the live class</h2></div>
+      <div class="th-sheet-head"><h2 id="joinTitle">Join the live class</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
       <label class="th-field">Class code <input id="joinCode" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
       <label class="th-field">Your first name <input id="joinName" maxlength="40" autocomplete="given-name" /></label>
       <label class="th-field">Your nickname <input id="joinNick" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Like Rocket Kai" /></label>
@@ -186,6 +211,6 @@
   <script src="/theater-models.js?v=stage1"></script>
   <script src="/decor3d.js?v=d1"></script>
   <script src="/rewards.js?v=r1"></script>
-  <script src="/theater.js?v=hands2"></script>
+  <script src="/theater.js?v=hands5"></script>
 </body>
 </html>

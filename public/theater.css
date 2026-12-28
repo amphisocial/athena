@@ -110,6 +110,8 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 .th-main { background: #7c3aed; color: #fff; }
 .th-main:disabled { opacity: .5; }
 .th-ghost { background: #ede9fe; color: #4c1d95; }
+.th-try { display: block; text-align: center; text-decoration: none; margin: 6px 0 4px; }
+.th-tip { margin: 10px 0 0; }
 .th-danger { background: #fee2e2; color: #991b1b; margin-top: 16px; width: 100%; }
 .th-small { font-size: 13px; color: #475569; }
 .th-error { color: #b91c1c; font-weight: 600; }
@@ -194,3 +196,10 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 .th-check input { width: 18px; height: 18px; }
 .th-ask.is-followup { background: #7c3aed; color: #fff; animation: th-listen 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .th-mic[aria-pressed="true"], .th-ask.is-followup { animation: none; } }
+
+/* Teacher sign-in before a live class */
+.th-seg { display: flex; gap: 6px; margin: 10px 0 4px; }
+.th-seg button { flex: 1; border: 0; border-radius: 10px; padding: 10px 8px; font: 700 14px/1.1 Inter, system-ui, sans-serif; background: #ede9fe; color: #4c1d95; cursor: pointer; }
+.th-seg button[aria-pressed="true"] { background: #6d28d9; color: #fff; }
+.th-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.th-two[hidden] { display: none; }

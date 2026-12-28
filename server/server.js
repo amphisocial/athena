@@ -1176,7 +1176,17 @@ app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), asyn
 });
 
 app.use(express.json({ limit: '2mb' }));
-app.use(express.static(PUBLIC_DIR));
+// The home of athenabot.ai is the language question on /start, the same place
+// the Home button goes. The old marketing page now only opens to sign in
+// (/?login=1, which pages that need an account send people to) or to show a
+// Google sign-in error.
+const START_HOME = '/start?restart=1';
+app.get(['/', '/index.html'], (req, res) => {
+  const q = req.query || {};
+  if (q.login !== undefined || q.googleError !== undefined) return res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+  return res.redirect(302, START_HOME);
+});
+app.use(express.static(PUBLIC_DIR, { index: false }));
 
 // ---- Boardsy homepage additions -------------------------------------------
 // Runtime config for the no-login sandbox. Everything is same-origin now, so
@@ -3806,7 +3816,9 @@ app.get('/sitemap.xml', (req, res) => {
 });
 
 app.get('*', (req, res) => {
-  res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+  // Unknown addresses go to the language question, not the old homepage.
+  if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });
+  return res.redirect(302, START_HOME);
 });
 
 // A plain http.Server wraps the Express app so the whiteboard's WebSocket
@@ -3833,7 +3845,17 @@ const lessonWss = attachLessonWebSocket(httpServer, { getUserFromCookieHeader, r
 // Live classes in the 3D theater (/theater): a host drives Athena's lesson and
 // students join with a short code. Rooms live in memory only.
 const { attachTheaterWebSocket } = require('./theater-live');
-const theaterWss = attachTheaterWebSocket(httpServer, { lookupTopic: (id) => (id ? tutorTopic(id).catch(() => null) : Promise.resolve(null)) });
+const theaterWss = attachTheaterWebSocket(httpServer, {
+  lookupTopic: (id) => (id ? tutorTopic(id).catch(() => null) : Promise.resolve(null)),
+  // Live classes are for teachers: a signed-in account, and not a student's
+  // username account (those are the under-13 ones with no email).
+  canHost: (req) => {
+    const user = getUserFromCookieHeader(req && req.headers && req.headers.cookie);
+    if (!user) return { ok: false, code: 4010, why: 'Sign in as a teacher to start a live class' };
+    if (String(user.email || '').endsWith('@kids.boardsy.invalid')) return { ok: false, code: 4011, why: 'Live classes are started by teachers' };
+    return { ok: true };
+  }
+});
 
 // Single upgrade router. Both WebSocketServers run in noServer mode, so exactly
 // one 'upgrade' listener lives on the HTTP server and dispatches by path. This
