@@ -15,7 +15,8 @@
  *   ready()                         true when the loaders are on the page
  *   has(id)                         a lifelike model exists for this character
  *   person(THREE, id) -> Promise<{ group, update(t, dt, talking, mouth), stick, height }>
- *   kid(THREE, i, how, opts) -> Promise<{ group, update(t, dt) }>   how: 'sit' | 'walk' | 'stand'
+ *   kid(THREE, i, how, opts) -> Promise<{ group, update(t, dt, speed, act) }>   how: 'sit' | 'walk' | 'stand'
+ *                             act, when sitting: { hand, clap } from 0 to 1 (a raised hand, clapping)
  *                                   i is a number (any) or a look's id ('kid-3', 'teen-2');
  *                                   opts.grade picks children or teenagers for a number
  *   KIDS                            how many different children there are
@@ -448,19 +449,38 @@
       }
       const baseY = body.position.y;
       const seed = ((typeof i === 'number' ? i : ALL_LOOKS.indexOf(look)) * 0.77) % 5;
-      function update(t, dt, speed) {
+      const handUp = new THREE.Vector3(0.12, 1, 0.18);
+      // act (optional): { hand: 0..1, clap: 0..1 } for a seated student: a hand raised
+      // high for the class to see, and clapping along when someone claps.
+      function update(t, dt, speed, act) {
         R.reset();
         relaxed(R, 0.6);
         if (how === 'sit') {
+          const hand = act && act.hand > 0.01 ? act.hand : 0;
+          const clap = act && act.clap > 0.01 ? act.clap : 0;
           R.turn('LThigh', 1, 0, 0, -1.45); R.turn('RThigh', 1, 0, 0, -1.45);
           R.turn('LCalf', 1, 0, 0, 1.45); R.turn('RCalf', 1, 0, 0, 1.45);
           R.turn('LFoot', 1, 0, 0, 0.05); R.turn('RFoot', 1, 0, 0, 0.05);
           // Hands on the desk, leaning in a little, looking up at the board now and then.
-          R.turn('LUpperArm', 1, 0, 0, -0.75); R.turn('RUpperArm', 1, 0, 0, -0.75);
-          R.turn('LForearm', 0, 1, 0, -0.9); R.turn('RForearm', 0, 1, 0, 0.9);
-          R.turn('Spine1', 1, 0, 0, 0.08 + Math.sin(t * 1.4 + seed) * 0.01);
-          R.turn('Head', 1, 0, 0, -0.1 + Math.sin(t * 0.3 + seed) * 0.08);
-          R.turn('Neck', 0, 1, 0, Math.sin(t * 0.21 + seed * 2) * 0.25);
+          R.turn('LUpperArm', 1, 0, 0, -0.75 - clap * 0.35); R.turn('RUpperArm', 1, 0, 0, -0.75 - clap * 0.35);
+          R.turn('LForearm', 0, 1, 0, -0.9 + clap * 0.2); R.turn('RForearm', 0, 1, 0, 0.9 - clap * 0.2);
+          if (clap) {
+            // Clapping: the hands meet in front of the chest and part again, quickly.
+            const beat = (Math.abs(Math.sin(t * 11 + seed)) - 0.55) * clap;
+            R.turn('LUpperArm', 0, 1, 0, -0.42 * beat); R.turn('RUpperArm', 0, 1, 0, 0.42 * beat);
+          }
+          if (hand) {
+            // A hand up: the arm straight above the head, palm open toward the stage.
+            R.turn('RForearm', 0, 1, 0, -(0.9 + clap * 0.5) * hand);
+            R.aim('RUpperArm', handUp, hand);
+            R.turn('RHand', 0, 1, 0, Math.sin(t * 3 + seed) * 0.15 * hand);
+            ['1', '2', '3', '4'].forEach((f) => R.turn(`RFinger${f}1`, 1, 0, 0, -0.25 * hand));
+          }
+          R.turn('Spine1', 1, 0, 0, 0.08 - hand * 0.06 + Math.sin(t * 1.4 + seed) * 0.01);
+          R.turn('Head', 1, 0, 0, -0.1 - clap * 0.08 + Math.sin(t * 0.3 + seed) * 0.08);
+          R.turn('Neck', 0, 1, 0, Math.sin(t * 0.21 + seed * 2) * 0.25 * (1 - hand * 0.6));
+          if (clap) body.position.y = baseY + Math.abs(Math.sin(t * 5.5 + seed)) * 0.025 * clap;
+          else body.position.y = baseY;
         } else if (how === 'walk') {
           const s = speed == null ? 1 : speed; const ph = t * 6.5 + seed;
           const sw = Math.sin(ph) * 0.45 * s;

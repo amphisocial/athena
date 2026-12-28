@@ -10,8 +10,12 @@
  * device), and an answer the stage teacher gave on the host's device, which
  * every student then sees on the board. Both are clipped and stripped here.
  *
- * Privacy, as in lesson-live.js: student names go to the host only. Other
- * students see a head count and filled seats.
+ * Privacy, as in lesson-live.js: student names go to the host only. Classmates
+ * see a head count, filled seats, and the nickname each student chose to show
+ * above their seat (public/nickname.js keeps it short and not rude).
+ *
+ * Raised hands and claps are for the whole room: a raised hand shows on that
+ * student's avatar for everyone, and a clap sets off a celebration on the stage.
  *
  * Host -> server:    { type:'state', beat, playing, reveal, room, avatar, accent }
  *                    { type:'stroke', beat, color, pts:[[x,y],...] }  (0..1 board coords)
@@ -19,16 +23,22 @@
  *                    { type:'kick', id }   { type:'end' }
  *                    { type:'reply', to, text }   (to: a student id, or 'all')
  *                    { type:'answer', q, a, about, steps:[{say, board, model}], from }
+ *                    { type:'lower', id }   (id: a student id, or 'all')
  * Student -> server: { type:'hand', text }   { type:'react', emoji }
+ *                    { type:'raise', up }    (a hand up or down, seen by everyone)
+ * Anyone -> server:  { type:'clap' }
  * Server -> all:     { type:'sync', role, code, topic, state, strokes, count, seats, seat }
  *                    { type:'state', ... } { type:'stroke', ... } { type:'clear', beat }
- *                    { type:'presence', count, seats, looks, roster? }   (roster to host only; looks: seat -> look id)
+ *                    { type:'presence', count, seats, looks, nicks, raised, roster? }
+ *                      (roster to host only; looks and nicks: seat -> look id / nickname; raised: seats with a hand up)
+ *                    { type:'hands', raised }   { type:'clap', seat, n }   (seat -1: the teacher; n: claps in the last few seconds)
  *                    { type:'react', emoji } { type:'ended' } { type:'kicked' }
  *                    { type:'answer', q, a, about, steps, from }   (from: 'A classmate' or '', never a name)
  * Server -> student: { type:'reply', text }
  * Server -> host:    { type:'hand', id, name, text }
  */
 const crypto = require('crypto');
+const Nick = require('../public/nickname.js');
 const { WebSocketServer } = require('ws');
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -39,6 +49,8 @@ const MAX_POINTS = 400;
 const ROOM_TTL_MS = 4 * 60 * 60 * 1000;     // a class lasts at most four hours
 const EMPTY_GRACE_MS = 10 * 60 * 1000;      // a room with nobody in it closes after ten minutes
 const REACTIONS = ['👍', '👏', '❤️', '😮', '🤔', '🎉'];
+const HAND_UP_MS = 5 * 60 * 1000;           // a hand nobody lowered comes down after five minutes
+const CLAP_WINDOW_MS = 6000;                // claps this close together make a bigger celebration
 
 function newCode(rooms) {
   for (let tries = 0; tries < 50; tries += 1) {
@@ -106,13 +118,17 @@ function attachTheaterWebSocket(httpServer, deps) {
   // so everyone sees them as they picked.
   const LOOK_RE = /^(kid-[1-5]|teen-[1-6])$/;
   const looksOf = (room) => { const o = {}; room.students.forEach((c) => { if (c.look) o[c.seat] = c.look; }); return o; };
+  const nicksOf = (room) => { const o = {}; room.students.forEach((c) => { o[c.seat] = c.nick; }); return o; };
+  const raisedOf = (room) => [...room.students.values()].filter((c) => c.raisedAt).map((c) => c.seat);
+  const hands = (room) => toAll(room, { type: 'hands', raised: raisedOf(room) });
 
   function presence(room) {
     const count = room.students.size;
     const seats = seatsOf(room);
-    toStudents(room, { type: 'presence', count, seats, looks: looksOf(room), host: Boolean(room.host) });
+    const base = { type: 'presence', count, seats, looks: looksOf(room), nicks: nicksOf(room), raised: raisedOf(room) };
+    toStudents(room, Object.assign({ host: Boolean(room.host) }, base));
     if (room.host) {
-      send(room.host.ws, { type: 'presence', count, seats, looks: looksOf(room), host: true, roster: [...room.students.values()].map((c) => ({ id: c.id, name: c.name, seat: c.seat })) });
+      send(room.host.ws, Object.assign({ host: true, roster: [...room.students.values()].map((c) => ({ id: c.id, name: c.name, nick: c.nick, seat: c.seat, raised: Boolean(c.raisedAt) })) }, base));
     }
   }
 
@@ -128,8 +144,11 @@ function attachTheaterWebSocket(httpServer, deps) {
     const now = Date.now();
     rooms.forEach((room) => {
       const empty = !room.host && room.students.size === 0;
-      if (now - room.createdAt > ROOM_TTL_MS) closeRoom(room, 'time');
-      else if (empty && now - room.emptySince > EMPTY_GRACE_MS) rooms.delete(room.code);
+      if (now - room.createdAt > ROOM_TTL_MS) { closeRoom(room, 'time'); return; }
+      let lowered = false;
+      room.students.forEach((c) => { if (c.raisedAt && now - c.raisedAt > HAND_UP_MS) { c.raisedAt = 0; lowered = true; } });
+      if (lowered) hands(room);
+      if (empty && now - room.emptySince > EMPTY_GRACE_MS) rooms.delete(room.code);
     });
   }, 60 * 1000);
   if (sweep.unref) sweep.unref();
@@ -176,7 +195,7 @@ function attachTheaterWebSocket(httpServer, deps) {
         }
         me = { ws, isHost: true };
         room.host = me;
-        send(ws, { type: 'sync', role: 'host', code: room.code, token: room.hostToken, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), looks: looksOf(room) });
+        send(ws, { type: 'sync', role: 'host', code: room.code, token: room.hostToken, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), looks: looksOf(room), nicks: nicksOf(room), raised: raisedOf(room) });
         presence(room);
       } else {
         const code = String(q.get('code') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -187,9 +206,13 @@ function attachTheaterWebSocket(httpServer, deps) {
         if (!name) { ws.close(4002, 'Type your name first'); return; }
         if (room.removed && room.removed.has(name.toLowerCase())) { ws.close(4008, 'Removed by the teacher'); return; }
         const look = LOOK_RE.test(String(q.get('look') || '')) ? String(q.get('look')) : '';
-        me = { ws, isHost: false, id: `s${room.nextId++}`, name, look, seat: firstFreeSeat(room), lastHand: 0, lastReact: 0 };
+        const seat = firstFreeSeat(room);
+        // The name classmates see: the nickname if it is fine, else "Student 7" (never their real name).
+        let nick = Nick.clean(q.get('nick'));
+        if (!nick || !Nick.ok(nick)) nick = Nick.fallback(seat);
+        me = { ws, isHost: false, id: `s${room.nextId++}`, name, nick, look, seat, lastHand: 0, lastReact: 0, lastRaise: 0, lastClap: 0, raisedAt: 0 };
         room.students.set(me.id, me);
-        send(ws, { type: 'sync', role: 'student', code: room.code, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), looks: looksOf(room), seat: me.seat });
+        send(ws, { type: 'sync', role: 'student', code: room.code, topic: room.topic, state: room.state, strokes: room.strokes, count: room.students.size, seats: seatsOf(room), looks: looksOf(room), nicks: nicksOf(room), raised: raisedOf(room), seat: me.seat, nick: me.nick });
         presence(room);
       }
     } catch (e) {
@@ -201,6 +224,17 @@ function attachTheaterWebSocket(httpServer, deps) {
       let msg;
       try { msg = JSON.parse(String(raw)); } catch (_) { return; }
       if (!msg || typeof msg.type !== 'string' || !rooms.has(room.code)) return;
+
+      // A clap, from the teacher or a student: everyone's stage celebrates.
+      if (msg.type === 'clap') {
+        const now = Date.now();
+        if (now - (me.lastClap || 0) < 1200) return;
+        me.lastClap = now;
+        room.claps = (room.claps || []).filter((t) => now - t < CLAP_WINDOW_MS);
+        room.claps.push(now);
+        toAll(room, { type: 'clap', seat: me.isHost ? -1 : me.seat, n: room.claps.length });
+        return;
+      }
 
       if (me.isHost) {
         if (msg.type === 'state') {
@@ -252,6 +286,11 @@ function attachTheaterWebSocket(httpServer, deps) {
           const ans = cleanAnswer(msg);
           if (!ans.q || !ans.a) return;
           toStudents(room, Object.assign({ type: 'answer' }, ans));
+        } else if (msg.type === 'lower') {
+          const all = msg.id === 'all';
+          room.students.forEach((c) => { if ((all || c.id === String(msg.id || '')) && c.raisedAt) { c.raisedAt = 0; send(c.ws, { type: 'lowered' }); } });
+          hands(room);
+          presence(room);
         } else if (msg.type === 'end') {
           closeRoom(room, 'host');
           try { ws.close(1000, 'Class ended'); } catch (_) {}
@@ -265,8 +304,20 @@ function attachTheaterWebSocket(httpServer, deps) {
         if (now - me.lastHand < 5000) return;
         me.lastHand = now;
         const text = String(msg.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300);
-        if (room.host) send(room.host.ws, { type: 'hand', id: me.id, name: me.name, text });
+        if (room.host) send(room.host.ws, { type: 'hand', id: me.id, name: me.name, nick: me.nick, text });
         send(ws, { type: 'hand:sent' });
+        // A question also puts the hand up, so the class sees who asked.
+        if (!me.raisedAt) { me.raisedAt = now; hands(room); presence(room); }
+      } else if (msg.type === 'raise') {
+        if (now - me.lastRaise < 800) return;
+        me.lastRaise = now;
+        const up = Boolean(msg.up);
+        if (up === Boolean(me.raisedAt)) return;
+        me.raisedAt = up ? now : 0;
+        // The teacher hears about a new hand (without a question) once in a while.
+        if (up && room.host && now - me.lastHand >= 5000) { me.lastHand = now; send(room.host.ws, { type: 'hand', id: me.id, name: me.name, nick: me.nick, text: '' }); }
+        hands(room);
+        presence(room);
       } else if (msg.type === 'react') {
         if (now - me.lastReact < 1500) return;
         me.lastReact = now;
@@ -288,4 +339,4 @@ function attachTheaterWebSocket(httpServer, deps) {
   return wss;
 }
 
-module.exports = { attachTheaterWebSocket, cleanName };
+module.exports = { attachTheaterWebSocket, cleanName, HAND_UP_MS };

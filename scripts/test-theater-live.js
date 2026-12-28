@@ -120,6 +120,46 @@ server.listen(0, async () => {
     await wait(100);
     ok('students cannot send answers or replies', !maya.msgs.some((m) => (m.type === 'answer' || m.type === 'reply') && /fake/.test(JSON.stringify(m))));
 
+    // Nicknames, raised hands and claps: the whole room sees them.
+    const zoe = await client({ code: hs.code, name: 'Zoe Park', nick: '  Space <Cowboy>  ' });
+    await wait(100);
+    const rude = await client({ code: hs.code, name: 'Rudy', nick: 'sh1thead' });
+    await wait(100);
+    const zs = zoe.last('sync'); const rs = rude.last('sync');
+    const np = maya.last('presence');
+    ok('a nickname shows to classmates above that seat, cleaned', np.nicks && np.nicks[zs.seat] === 'Space Cowboy' && zs.nick === 'Space Cowboy');
+    ok('a rude nickname becomes "Student N", and a missing one too', np.nicks[rs.seat] === `Student ${rs.seat + 1}` && /^Student \d+$/.test(np.nicks[leo.last('sync').seat]));
+    ok('classmates still never see real names', !JSON.stringify(maya.msgs).includes('Zoe') && !JSON.stringify(maya.msgs).includes('Rudy'));
+    ok('the host sees each real name with its nickname', host.last('presence').roster.some((r) => r.name === 'Zoe Park' && r.nick === 'Space Cowboy'));
+    ok("Maya's question put her hand up for everyone to see", leo.last('hands') && leo.last('hands').raised.includes(ms.seat));
+    zoe.send({ type: 'raise', up: true });
+    await wait(100);
+    ok('a raised hand shows to every student and the teacher', leo.last('hands').raised.includes(zs.seat) && host.last('presence').roster.find((r) => r.name === 'Zoe Park').raised === true);
+    ok('the teacher hears about a new raised hand', host.msgs.some((m) => m.type === 'hand' && m.name === 'Zoe Park' && m.text === ''));
+    await wait(850);
+    zoe.send({ type: 'raise', up: false });
+    await wait(100);
+    ok('a student can put the hand down again', !leo.last('hands').raised.includes(zs.seat));
+    host.send({ type: 'lower', id: hands[0].id });
+    await wait(100);
+    ok('the teacher can lower a hand once it is answered', !leo.last('hands').raised.includes(ms.seat) && maya.msgs.some((m) => m.type === 'lowered'));
+    await wait(850);
+    zoe.send({ type: 'raise', up: true });
+    await wait(100);
+    host.send({ type: 'lower', id: 'all' });
+    await wait(100);
+    ok('the teacher can lower every hand', leo.last('hands').raised.length === 0);
+    zoe.send({ type: 'clap' });
+    zoe.send({ type: 'clap' });
+    await wait(60);
+    host.send({ type: 'clap' });
+    await wait(100);
+    const claps = leo.msgs.filter((m) => m.type === 'clap');
+    ok('a clap reaches everyone with the seat it came from, once a second at most', claps.length === 2 && claps[0].seat === zs.seat && claps[1].seat === -1);
+    ok('claps close together build up a bigger celebration', claps[1].n === 2);
+    zoe.ws.close(); rude.ws.close();
+    await wait(100);
+
     // The host reloads: the token brings them back to the same room.
     host.ws.close();
     await wait(100);
@@ -141,6 +181,10 @@ server.listen(0, async () => {
     back.send({ type: 'end' });
     await wait(150);
     ok('ending the class tells students and closes the room', maya.msgs.some((m) => m.type === 'ended') && maya.closed && wss.roomCount() === 0);
+    const N = require('../public/nickname.js');
+    ok('ordinary nicknames pass', ['Maya', 'Dieter', 'Cassidy', 'Hoeun', 'Space Cowboy', 'Lil Kai 🚀', 'xX_Gamer_Xx', 'Bassist'].every(N.ok));
+    ok('rude ones do not, even spelled with numbers or spaces', !['Sh1tlord', 'f u c k', 'die', 'Puta', 'B!tch'].some(N.ok));
+    ok('nicknames are short and plain', N.clean('a\u202eb<c>' + 'x'.repeat(40)).length === 16 && !/[<>\u202e]/.test(N.clean('a\u202eb<c>')));
     ok('names are cleaned', cleanName('  a\u0000b <c>  ') === 'ab c' && cleanName('x'.repeat(90)).length === 40);
   } catch (e) {
     console.error(e); fail++;
