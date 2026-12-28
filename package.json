@@ -19,7 +19,8 @@
     "test:all": "npm run test:graph && npm run test:board && npm run test:tutor && npm run test:db && npm run test:membership && npm run test:marketing && npm run test:activities",
     "test:tutor": "node scripts/test-tutor.js && node scripts/test-curriculum-data.js",
     "test:rewards": "node scripts/test-rewards.js",
-    "test:theater": "node scripts/test-speech.js && node scripts/test-theater-live.js && node scripts/test-people-looks.js && node scripts/test-theater-models.js && node scripts/test-i18n.js"
+    "test:theater": "node scripts/test-speech.js && node scripts/test-theater-live.js && node scripts/test-people-looks.js && node scripts/test-theater-models.js && node scripts/test-i18n.js",
+    "test:timeout": "node scripts/test-lesson-timeout.js"
   },
   "engines": {
     "node": ">=18"

@@ -777,9 +777,38 @@ function buildGenerationPrompt({ content, cardCount, format, category, grade, su
   return prompt;
 }
 
-async function callOpenAI(prompt) {
+// Every AI request has a time limit, so a slow or stuck provider can't keep a
+// student staring at "Getting the lesson ready…" forever. AI_TIMEOUT_MS sets
+// the limit for one request (90 seconds unless set); a lesson asks for less.
+const AI_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS) || 90000);
+
+class AITimeoutError extends Error {}
+
+function aiLimit(ms) {
+  const n = Number(ms);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, AI_TIMEOUT_MS) : AI_TIMEOUT_MS;
+}
+
+// fetch with a time limit that also covers reading the reply. A request that
+// runs out of time throws AITimeoutError, which callers can tell apart.
+async function aiFetchJson(url, options, ms, who) {
+  const limit = aiLimit(ms);
+  const signal = AbortSignal.timeout(limit);
+  try {
+    const response = await fetch(url, { ...options, signal });
+    const payload = await response.json().catch((e) => { if (signal.aborted) throw e; return {}; });
+    return { response, payload };
+  } catch (e) {
+    if (signal.aborted || (e && (e.name === 'TimeoutError' || e.name === 'AbortError'))) {
+      throw new AITimeoutError(`${who} took longer than ${Math.round(limit / 1000)} seconds.`);
+    }
+    throw e;
+  }
+}
+
+async function callOpenAI(prompt, ms) {
   if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not configured.');
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+  const { response, payload } = await aiFetchJson('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
@@ -794,8 +823,7 @@ async function callOpenAI(prompt) {
       temperature: 0.3,
       response_format: { type: 'json_object' }
     })
-  });
-  const payload = await response.json();
+  }, ms, 'OpenAI');
   if (!response.ok) throw new Error(payload.error?.message || 'OpenAI request failed.');
   return payload.choices?.[0]?.message?.content || '';
 }
@@ -826,11 +854,21 @@ function groqModelGone(status, message) {
   return status === 404 || /does not exist|decommissioned|deprecated|do not have access|model_not_found/i.test(message || '');
 }
 
-async function callGroq(prompt) {
+// The time limit covers every model tried, so a busy first model can't use
+// up the whole wait and then start the clock again on the next one.
+async function callGroq(prompt, ms) {
   if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured.');
+  const deadline = Date.now() + aiLimit(ms);
+  const models = groqTextModels();
   let lastError;
-  for (const model of groqTextModels()) {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  for (const [i, model] of models.entries()) {
+    const left = deadline - Date.now();
+    if (left < 3000) break;
+    // A model that hangs gets most of the time, not all of it, so the next one still has a turn.
+    const turn = i < models.length - 1 ? Math.min(left, Math.max(5000, Math.round(left * 0.6))) : left;
+    let response; let payload;
+    try {
+      ({ response, payload } = await aiFetchJson('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
@@ -846,8 +884,13 @@ async function callGroq(prompt) {
         response_format: { type: 'json_object' },
         ...groqReasoningOptions(model)
       })
-    });
-    const payload = await response.json().catch(() => ({}));
+      }, turn, `Groq model ${model}`));
+    } catch (e) {
+      if (!(e instanceof AITimeoutError)) throw e;
+      console.warn(`[ai] ${e.message}`);
+      lastError = e;
+      continue;
+    }
     if (response.ok) {
       return (payload.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     }
@@ -864,12 +907,12 @@ async function callGroq(prompt) {
     }
     throw lastError;
   }
-  throw lastError || new Error('No Groq model is available.');
+  throw lastError || new AITimeoutError('Groq ran out of time.');
 }
 
 async function callGroqVision(instructions, imageDataUrl) {
   if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured.');
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  const { response, payload } = await aiFetchJson('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -883,16 +926,15 @@ async function callGroqVision(instructions, imageDataUrl) {
       }],
       max_tokens: 500
     })
-  });
-  const payload = await response.json().catch(() => ({}));
+  }, 0, 'Groq');
   if (!response.ok) throw new Error(payload.error?.message || `Groq request failed (${response.status}).`);
   return (payload.choices?.[0]?.message?.content || '').trim();
 }
 
-async function callGemini(prompt) {
+async function callGemini(prompt, ms) {
   if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not configured.');
   const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+  const { response, payload } = await aiFetchJson(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -902,15 +944,14 @@ async function callGemini(prompt) {
         responseMimeType: 'application/json'
       }
     })
-  });
-  const payload = await response.json();
+  }, ms, 'Gemini');
   if (!response.ok) throw new Error(payload.error?.message || 'Gemini request failed.');
   return payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('\n') || '';
 }
 
-async function callClaude(prompt) {
+async function callClaude(prompt, ms) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not configured.');
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const { response, payload } = await aiFetchJson('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'x-api-key': process.env.ANTHROPIC_API_KEY,
@@ -923,8 +964,7 @@ async function callClaude(prompt) {
       system: 'Return strict JSON only. Do not include markdown fences or commentary.',
       messages: [{ role: 'user', content: prompt }]
     })
-  });
-  const payload = await response.json();
+  }, ms, 'Anthropic');
   if (!response.ok) throw new Error(payload.error?.message || 'Anthropic request failed.');
   return (payload.content || []).map((part) => part.text || '').join('\n');
 }
@@ -944,7 +984,7 @@ function parseDataUrl(dataUrl) {
 async function callClaudeVision(instructions, imageDataUrl) {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not configured.');
   const { mediaType, base64 } = parseDataUrl(imageDataUrl);
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
+  const { response, payload } = await aiFetchJson('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'x-api-key': process.env.ANTHROPIC_API_KEY,
@@ -962,15 +1002,14 @@ async function callClaudeVision(instructions, imageDataUrl) {
         ]
       }]
     })
-  });
-  const payload = await response.json();
+  }, 0, 'Anthropic');
   if (!response.ok) throw new Error(payload.error?.message || 'Anthropic request failed.');
   return (payload.content || []).map((part) => part.text || '').join('\n').trim();
 }
 
 async function callOpenAIVision(instructions, imageDataUrl) {
   if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not configured.');
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+  const { response, payload } = await aiFetchJson('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -984,8 +1023,7 @@ async function callOpenAIVision(instructions, imageDataUrl) {
       }],
       max_tokens: 500
     })
-  });
-  const payload = await response.json();
+  }, 0, 'OpenAI');
   if (!response.ok) throw new Error(payload.error?.message || 'OpenAI request failed.');
   return (payload.choices?.[0]?.message?.content || '').trim();
 }
@@ -994,15 +1032,14 @@ async function callGeminiVision(instructions, imageDataUrl) {
   if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is not configured.');
   const { mediaType, base64 } = parseDataUrl(imageDataUrl);
   const model = encodeURIComponent(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite');
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
+  const { response, payload } = await aiFetchJson(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mediaType, data: base64 } }, { text: instructions }] }],
       generationConfig: { temperature: 0.3 }
     })
-  });
-  const payload = await response.json();
+  }, 0, 'Gemini');
   if (!response.ok) throw new Error(payload.error?.message || 'Gemini request failed.');
   return (payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('\n') || '').trim();
 }
@@ -1023,14 +1060,15 @@ async function askVisionAI({ instructions, imageDataUrl }) {
 // as generateWithProvider but returns the raw model text for JSON parsing.
 // Every reply is passed through plainMathReply, so math a model writes as
 // LaTeX (\frac{7}{9}) reaches students as plain math (7/9).
-async function callProviderRaw(prompt) {
+// ms, when given, is the most this call may take (see AI_TIMEOUT_MS).
+async function callProviderRaw(prompt, ms) {
   const provider = resolveProvider();
   const full = `${prompt}\n\n${PLAIN_MATH_RULE}`;
   let text;
-  if (provider === 'groq') text = await callGroq(full);
-  else if (provider === 'gemini') text = await callGemini(full);
-  else if (provider === 'openai') text = await callOpenAI(full);
-  else text = await callClaude(full);
+  if (provider === 'groq') text = await callGroq(full, ms);
+  else if (provider === 'gemini') text = await callGemini(full, ms);
+  else if (provider === 'openai') text = await callOpenAI(full, ms);
+  else text = await callClaude(full, ms);
   return plainMathReply(text);
 }
 
@@ -2953,9 +2991,18 @@ function tutorBudgetLeft() {
   return lastMinute < TUTOR_AI_PER_MINUTE && tutorCalls.length < TUTOR_AI_PER_DAY;
 }
 const hasAIKey = () => Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY);
-const tutorAI = () => {
+// A lesson or an answer has TUTOR_WAIT_MS in all (40 seconds unless set),
+// shared by every AI call it makes. Past that the hand-written lesson is used,
+// so the student never waits on a stuck AI.
+const TUTOR_WAIT_MS = Math.max(5000, Number(process.env.TUTOR_WAIT_MS) || 40000);
+const tutorAI = (deadline = Date.now() + TUTOR_WAIT_MS) => {
   if (!hasAIKey() || !tutorBudgetLeft()) return null;
-  return (prompt) => { tutorCalls.push(Date.now()); return callProviderRaw(prompt); };
+  return (prompt) => {
+    const left = deadline - Date.now();
+    if (left < 3000) return Promise.reject(new AITimeoutError('No time left for this lesson.'));
+    tutorCalls.push(Date.now());
+    return callProviderRaw(prompt, left);
+  };
 };
 
 // A lifelike AI voice (off unless TTS_PROVIDER=groq; see server/tts.js).
@@ -2996,8 +3043,9 @@ app.post('/api/tutor/explain', async (req, res) => {
     if (!tutor._cache.has(cachedKey) && !tutorAllowed(req, TUTOR_EXPLAIN_PER_HOUR)) {
       return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
     }
-    const lesson = await tutor.explain(topic, { style, lang, callAI: tutorAI() });
-    const shown = await i18n.localTopic(topic, lang, tutorAI());
+    const callAI = tutorAI();
+    const lesson = await tutor.explain(topic, { style, lang, callAI });
+    const shown = await i18n.localTopic(topic, lang, callAI);
     if (!lesson) return res.status(503).json({ error: "Athena can't explain this topic right now. Try again in a minute.", topic: shown });
     res.json({ topic: shown, lesson });
   } catch (e) {

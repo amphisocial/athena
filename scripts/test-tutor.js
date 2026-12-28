@@ -135,21 +135,22 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('tutor AI calls share a site-wide budget', /TUTOR_AI_PER_MINUTE/.test(server) && /TUTOR_AI_PER_DAY/.test(server) && /tutorCalls\.push/.test(server));
 
   console.log('\nAI provider choice');
-  ok('Groq is a provider, picked first when its key is set', /provider === 'groq'\) text = await callGroq\(full\)/.test(server)
+  ok('Groq is a provider, picked first when its key is set', /provider === 'groq'\) text = await callGroq\(full, ms\)/.test(server)
     && server.indexOf("if (process.env.GROQ_API_KEY) return 'groq'") < server.indexOf("if (process.env.GEMINI_API_KEY) return 'gemini'"));
-  ok('AI_PROVIDER=gemini still selects Gemini', /google: 'gemini', gemini: 'gemini'/.test(server) && /provider === 'gemini'\) text = await callGemini\(full\)/.test(server));
+  ok('AI_PROVIDER=gemini still selects Gemini', /google: 'gemini', gemini: 'gemini'/.test(server) && /provider === 'gemini'\) text = await callGemini\(full, ms\)/.test(server));
   ok('no retired Gemini 1.5 default', !/gemini-1\.5/.test(server));
   ok('every text feature goes through callProviderRaw', !/text = await call(Claude|Gemini|OpenAI)\(prompt\)/.test(server));
 
   // Run the real Groq code against a fake Groq: a retired model must not stop the owl.
   console.log('\nGroq models');
-  const groqSrc = server.slice(server.indexOf('const GROQ_TEXT_MODELS'), server.indexOf('async function callGroqVision'));
+  const groqSrc = server.slice(server.indexOf('const AI_TIMEOUT_MS'), server.indexOf('async function callGroqVision'));
   const makeGroq = (replies) => {
     const asked = [];
     const fakeFetch = async (url, opts) => {
       const body = JSON.parse(opts.body);
       asked.push(body);
       const r = replies[body.model] || { status: 404, error: `The model \`${body.model}\` does not exist` };
+      if (r.hang) return new Promise((res, rej) => opts.signal.addEventListener('abort', () => rej(opts.signal.reason), { once: true }));
       return { ok: !r.error, status: r.status || 200, json: async () => (r.error ? { error: { message: r.error } } : { choices: [{ message: { content: r.content } }] }) };
     };
     const fn = new Function('fetch', 'process', 'console', `${groqSrc}; return callGroq;`)(fakeFetch, { env: { GROQ_API_KEY: 'test' } }, { warn() {} });
@@ -178,6 +179,16 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
     let msg = '';
     try { await g.callGroq('hi'); } catch (e) { msg = e.message; }
     ok('a bad key is reported, not hidden by retries', msg === 'Invalid API Key' && g.asked.length === 1);
+  }
+  {
+    // A model that never answers runs out of time, and the next one still gets a turn.
+    const g = makeGroq({ 'openai/gpt-oss-120b': { hang: true }, 'qwen/qwen3.8-27b': { content: '{"c":3}' } });
+    const t0 = Date.now();
+    const keep = setInterval(() => {}, 1000); // time-limit timers don't keep a script alive on their own
+    const out = await g.callGroq('hi', 9000);
+    clearInterval(keep);
+    ok('a model that hangs hands over to the next one in time', out === '{"c":3}' && Date.now() - t0 < 8000 && g.asked.length === 2);
+    ok('every AI request has a time limit', !/await fetch\('https:\/\/api\.(groq|openai|anthropic)/.test(server) && !/await fetch\(`https:\/\/generativelanguage/.test(server));
   }
 
   // AI math reaches students as plain math, not LaTeX code.
