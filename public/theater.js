@@ -592,7 +592,7 @@
       T.topic = d.topic; T.lesson = d.lesson;
     }
     T.loading = false; T.slow = false;
-    if (scene3d) scene3d.stepModel();
+    if (scene3d) { try { scene3d.stepModel(); } catch (e) { console.warn('[theater] model', e); } }
     drawBoard(); capForStep(); paintControls();
     return !T.error;
   }
@@ -951,9 +951,10 @@
       } catch (e) { prop = null; propKey = ''; console.warn('[theater] model', e); }
     }
     // The model follows the lesson: each step brings the model for what it says.
+    // Nothing here may stop the lesson: a stage piece that fails to build is skipped.
     function stepModel() {
       const spec = modelNow();
-      if (spec && DECOR) setTheme(DECOR.themeOf(spec.type));
+      if (spec && DECOR) { try { setTheme(DECOR.themeOf(spec.type)); } catch (e) { console.warn('[theater] stage', e); } }
       if (!spec || spec.key === propKey) return;
       if (spec.type === 'organ' && prop && prop.organ === spec.organ && prop.setFocus) { prop.setFocus(spec.focus); propKey = spec.key; return; }
       showProp(() => buildModel(THREE, mat, spec), spec.key);
