@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=hands1" />
+  <link rel="stylesheet" href="/theater.css?v=hands2" />
   <script src="/i18n.js?v=nt1"></script>
 </head>
 <body data-page="theater">
@@ -50,8 +50,8 @@
     </div>
 
     <div class="th-react" id="reactRow" hidden role="group" aria-label="Clap, raise your hand or react">
-      <button type="button" id="clapBtn" class="th-clap" aria-label="Clap for the explanation" title="Clap for the explanation">👏</button>
-      <button type="button" id="handBtn" class="th-hand" aria-pressed="false" aria-label="Raise your hand" title="Raise your hand" hidden>✋</button>
+      <button type="button" id="handBtn" class="th-hand" aria-pressed="false" aria-label="Raise your hand" title="Raise your hand" hidden><span aria-hidden="true">✋</span><span class="th-lbl" aria-hidden="true">Hand</span></button>
+      <button type="button" id="clapBtn" class="th-clap" aria-label="Clap for the explanation" title="Clap for the explanation"><span aria-hidden="true">👏</span><span class="th-lbl" aria-hidden="true">Clap</span></button>
       <div class="th-emojis" id="emojiRow" hidden><button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="🤔">🤔</button><button type="button" data-emoji="😮">😮</button><button type="button" data-emoji="🎉">🎉</button></div>
     </div>
     <div class="th-cheer" id="cheer" hidden aria-live="polite"></div>
@@ -186,6 +186,6 @@
   <script src="/theater-models.js?v=stage1"></script>
   <script src="/decor3d.js?v=d1"></script>
   <script src="/rewards.js?v=r1"></script>
-  <script src="/theater.js?v=hands1"></script>
+  <script src="/theater.js?v=hands2"></script>
 </body>
 </html>

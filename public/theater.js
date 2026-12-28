@@ -409,7 +409,9 @@
     $('#muteBtn').setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
     $('#reactRow').hidden = !T.topic;
     $('#emojiRow').hidden = !student;
-    $('#handBtn').hidden = !student;
+    // Everyone but the teacher of a live class can raise a hand. On your own, the
+    // stage teacher answers it; in a live class, the whole room sees it go up.
+    $('#handBtn').hidden = isHost();
     const up = myHandUp();
     $('#handBtn').setAttribute('aria-pressed', String(up));
     $('#handBtn').setAttribute('aria-label', up ? 'Put your hand down' : 'Raise your hand');
@@ -1864,7 +1866,16 @@
       else cheerFor(null, 1, true);
     });
     $('#handBtn').addEventListener('click', () => {
-      if (!isStudent()) return;
+      if (isHost()) return;
+      if (!isStudent()) {
+        // On your own: the stage teacher sees your hand and listens for the question.
+        const b = $('#handBtn'); b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
+        const who = avInfo().name || 'Your teacher';
+        setCap(`✋ ${esc(who)} sees your hand. What's your question?`);
+        openTalk(Voice.supported);
+        $('#askTitle').textContent = `✋ ${who} sees your hand`;
+        return;
+      }
       const up = !myHandUp();
       send({ type: 'raise', up });
       // Show it straight away; the room confirms it a moment later.
