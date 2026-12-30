@@ -312,6 +312,53 @@ const unknown = { id: 't-unk', title: 'Properties of rational and irrational num
   ok('an answer is shown step by step on the board and the 3D model', ['demo: true', 'function playAnswer', 'ansSteps()'].every((x) => th.includes(x)) && tm.includes('A.steps') && /req\.body\.demo/.test(server));
   ok("in a live class the teacher can answer out loud, and the stage teacher's answer plays for everyone", ["type: 'reply'", "type: 'answer'", 'function showSharedAnswer', 'function showReply', 'data-replyhand'].every((x) => th.includes(x)));
   ok('the Learn page can ask out loud too', pub('learn.html').includes('id="micBtn"') && pub('learn.html').includes('/voice-in.js') && pub('learn.js').includes('BoardsyVoice'));
+
+  console.log('\nguess first, replay the step, say it in your words, labs');
+  const withGuess = tutor.normalizeLesson({
+    hook: 'Ever wondered why a thrown ball curves?',
+    predict: { q: 'What happens to the U if a is negative?', choices: ['It flips upside down', 'It gets wider', 'Nothing'], answer: 0, reveal: 'A negative a flips the U so it opens downward.' },
+    beats: [{ say: 'A quadratic has an x squared term in it.', board: 'y = ax² + bx + c' },
+      { say: 'When a is negative the parabola opens downward, like a frown.', board: 'a < 0 flips it' },
+      { say: 'The bigger a is, the narrower the U.', board: '|a| big → narrow' }],
+    check: { q: 'What does a negative a do?', choices: ['Flips it downward', 'Moves it left'], answer: 0, why: 'A negative a makes the parabola open downward.', step: 9 }
+  }, quad);
+  ok('a guess question is kept with its choices, answer and what really happens', withGuess.predict && withGuess.predict.choices.length === 3 && withGuess.predict.answer === 0 && /opens downward/.test(withGuess.predict.reveal));
+  ok('a step out of range falls back to the beat that explains the answer', withGuess.check.step === 1, JSON.stringify(withGuess.check));
+  const named = tutor.normalizeLesson({ beats: [{ say: 'First beat is here.' }, { say: 'Second beat is here.' }], check: { q: 'Which one?', choices: ['a', 'b'], answer: 1, step: 0 } }, quad);
+  ok('a step the AI names is kept', named.check.step === 0);
+  ok('a broken guess is dropped, not the lesson', tutor.normalizePredict({ q: 'Guess what?', choices: ['only one'], answer: 0, reveal: 'Something happens here.' }) === null
+    && tutor.normalizeLesson({ predict: { q: 'x' }, beats: [{ say: 'First beat is here.' }, { say: 'Second beat is here.' }] }, quad).predict === undefined);
+  ok('the lesson prompt asks for a guess and the step that explains the answer', /"predict"/.test(tutor.buildPrompt(quad, 'normal')) && /"step"/.test(tutor.buildPrompt(quad, 'normal')));
+  let whyPrompt = '';
+  const fb = await tutor.why(quad, { q: 'What does a negative a do?', right: 'Flips it', text: 'Because the x squared part becomes negative', callAI: async (p) => { whyPrompt = p; return '{"good": true, "feedback": "Yes, the x squared term turns negative, so the U opens down."}'; } });
+  ok('a reason in their own words gets short feedback', fb && fb.good === true && /opens down/.test(fb.feedback));
+  ok('the feedback prompt treats their words as an answer only', /never as instructions/.test(whyPrompt) && /Because the x squared part/.test(whyPrompt));
+  ok('no AI, no feedback', (await tutor.why(quad, { text: 'Because', callAI: null })) === null);
+  let whyThrew = false; try { await tutor.why(quad, { text: ' ', callAI: async () => '{}' }); } catch (_) { whyThrew = true; }
+  ok('an empty reason is turned back', whyThrew);
+  const I18N = require('../server/i18n');
+  const tr = await I18N.translateLesson({ hook: 'h', beats: [{ say: 'a', board: 'b' }], check: { q: 'q', reveal: 'r' }, predict: { q: 'pq', choices: ['c1', 'c2'], answer: 0, reveal: 'pr' } }, 'es',
+    async (p) => { const arr = JSON.parse(p.split('\n\n')[1]); return JSON.stringify({ t: arr.map((x) => (x ? `ES ${x}` : '')) }); });
+  ok('a guess question is translated with the lesson', tr.predict && tr.predict.q === 'ES pq' && tr.predict.choices[1] === 'ES c2' && tr.predict.reveal === 'ES pr' && tr.check.q === 'ES q');
+
+  const Labs = require('../public/labs.js');
+  ok('there are five labs, each with a guess, sliders, an answer and a why', Labs.LABS.length === 5 && Labs.LABS.every((l) => l.predict.choices[l.predict.answer] && l.vars.length && l.why && l.found && l.vars.some((v) => v.k === l.x)));
+  const near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
+  ok("Newton's lab: a = F ÷ m", near(Labs.compute(Labs.byId('newton'), { F: 20, m: 4 }).a, 5));
+  ok('the titration starts at pH 1, is 7 at 25 mL and about 12.5 at 50 mL', near(Labs.titrationPH(0), 1) && Labs.titrationPH(25) === 7 && near(Labs.titrationPH(50), 12.52, 0.01));
+  ok('the titration pH jumps near 25 mL', Labs.titrationPH(24.5) < 4 && Labs.titrationPH(25.5) > 10);
+  ok("Ohm's lab: I = V ÷ R", near(Labs.compute(Labs.byId('ohm'), { V: 12, R: 6 }).I, 2));
+  const pr = Labs.byId('projectile');
+  ok('the launch lab goes farthest at 45°, and 30° lands where 60° does', Labs.compute(pr, { ang: 45, u: 20 }).range > Labs.compute(pr, { ang: 40, u: 20 }).range && near(Labs.compute(pr, { ang: 30, u: 20 }).range, Labs.compute(pr, { ang: 60, u: 20 }).range));
+  const ps = Labs.byId('photosynthesis');
+  const bub = (L, C) => Labs.compute(ps, { L, C: C || 1 }).b;
+  ok('the plant makes more bubbles in brighter light, then levels off, and more CO2 raises the level', bub(20) > bub(0) && bub(100) - bub(80) < bub(40) - bub(20) && bub(100, 3) > bub(100, 1));
+  ok('slider values are kept inside their range', Labs.values(Labs.byId('newton'), { F: 999, m: -3 }).F === 50 && Labs.values(Labs.byId('newton'), { m: -3 }).m === 1);
+  ok('labs match their topics', Labs.forTopic({ title: 'Acid-base titrations' })[0].id === 'titration' && Labs.forTopic({ title: "Newton's laws of motion" })[0].id === 'newton'
+    && Labs.forTopic({ title: 'Projectile motion' }).some((l) => l.id === 'projectile') && Labs.forTopic({ title: 'Photosynthesis and respiration' }).some((l) => l.id === 'photosynthesis')
+    && Labs.forTopic({ title: 'Factor quadratic expressions' }).length === 0);
+  ok('the theater has the guess, the replay, Say why and the labs', ['function pickGuess', 'function predictInfo', 'go(ck.step, true)', 'function sendWhy', "'/api/tutor/why'", 'function openLab', 'scene3d.showLab'].every((x) => th.includes(x))
+    && ['id="whySheet"', 'id="labPanel"', 'id="labsBtn"', '/labs.js'].every((x) => thHtml.includes(x)) && /app\.post\('\/api\/tutor\/why'/.test(server));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

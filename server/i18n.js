@@ -118,6 +118,8 @@ async function translateLesson(lesson, lang, callAI) {
   (lesson.beats || []).forEach((b) => { texts.push(b.say || '', b.board || ''); });
   const c = lesson.check || null;
   if (c) { texts.push(c.q || '', c.reveal || '', c.why || ''); (c.choices || []).forEach((x) => texts.push(x)); }
+  const pr = lesson.predict || null;
+  if (pr) { texts.push(pr.q || '', pr.reveal || ''); (pr.choices || []).forEach((x) => texts.push(x)); }
   try {
     const out = safeJson(await callAI(`Translate each line of this short math or science lesson from English to ${LANGS[L]}${L === 'es' ? ' (Latin American Spanish)' : ''} for a young student. Keep numbers, math symbols and equations as they are. Keep empty lines empty. Keep the same order and the same count.
 
@@ -135,6 +137,10 @@ Return ONLY JSON: {"t": ["...", "..."]}`));
       if (c.reveal) res.check.reveal = reveal || c.reveal;
       if (c.why) res.check.why = why || c.why;
       if (c.choices) res.check.choices = c.choices.map((x) => next() || x);
+    }
+    if (pr) {
+      const q = next(); const reveal = next();
+      res.predict = Object.assign({}, pr, { q: q || pr.q, reveal: reveal || pr.reveal, choices: (pr.choices || []).map((x) => next() || x) });
     }
     res.lang = L;
     return res;
