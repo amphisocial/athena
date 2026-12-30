@@ -13,6 +13,12 @@ in code (public/people3d.js). The hero and villain characters are original to Bo
 The new colors on kid-3 and kid-5 are Boardsy's own (scripts/recolor-kid.py), and so
 are their skirts, which are drawn in code. The pictures in looks/ are renders of these files.
 
+**teacher-b.glb (Ms. Reed)** is not from Rocketbox. It is the project owner's own rigged
+model, provided on Dec 30, 2026, and made web-ready for Boardsy: bones renamed to match
+the others, the jaw's weights narrowed to the chin and lower lip, textures recompressed,
+and the mesh quantized and compressed with Meshopt. Her walking, pacing and hand
+gestures are made in code (public/people3d.js); no motion clips are used.
+
 | File | Built from (Assets/Avatars/...) |
 |---|---|
 | teacher-f.glb | Adults/Female_Adult_15 |

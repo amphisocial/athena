@@ -32,6 +32,7 @@
 
   // Who is played by which model, and what they wear on top.
   const CAST = {
+    'teacher-b': { file: 'teacher-b', jaw: 0.55 },   // the project's own rigged teacher: white top, navy skirt
     'teacher-f': { file: 'teacher-f' },   // a blouse, a knee-length skirt and boots of her own
     'teacher-m': { file: 'teacher-m' },
     'hero-f': { file: 'hero-f', extras: ['earpiece', 'gadget'] },
@@ -157,13 +158,13 @@
 
   // The face: blinking, the jaw and lips with the voice, brows that lift now and then.
   // shape (optional): the lip shape from the words, { open, wide, round }.
-  function face(R, t, talking, mouth, seed, shape) {
+  function face(R, t, talking, mouth, seed, shape, jaw) {
     const cyc = (t + seed * 1.7) % 4.2; const blink = cyc < 0.14 ? Math.sin((cyc / 0.14) * Math.PI) : 0;
     R.turn('LEyeBlinkTop', 1, 0, 0, blink * 0.5); R.turn('REyeBlinkTop', 1, 0, 0, blink * 0.5);
     R.turn('LEyeBlinkBottom', 1, 0, 0, -blink * 0.12); R.turn('REyeBlinkBottom', 1, 0, 0, -blink * 0.12);
     const open = talking ? Math.min(1, mouth) : 0;
     const wide = talking && shape ? shape.wide : 0.3; const round = talking && shape ? shape.round : 0;
-    R.turn('MJaw', 1, 0, 0, open * 0.22);
+    R.turn('MJaw', 1, 0, 0, open * 0.22 * (jaw || 1));
     R.turn('MBottomLip', 1, 0, 0, open * 0.13 - round * 0.04);
     R.turn('MUpperLip', 1, 0, 0, -open * 0.07 + round * 0.03);
     // "ee" pulls the corners back, "oo" brings them in toward a round mouth.
@@ -320,24 +321,38 @@
       const holdStick = (p) => { pivot.rotation.set(0.15 * (1 - p), 0, -R.armDown + 0.05 - p * (Math.PI / 2 - R.armDown + 0.05)); };
 
       let point = 0; const seed = (id.length * 1.37) % 3;
+      // Walking: how much (0..1, eased), where the stride is, and which way the body faces.
+      let walk = 0; let stride = 0; let yaw = 0.15;
+      // Gestures while talking: a few hand shapes, blended from one to the next.
+      const gw = [0, 0, 0, 0];
       // Where the board is, as a direction from the teacher's shoulder (x = toward the
       // board's side of the stage, y = up, z = toward the class). In the theater the
       // teacher stands left of the board and a little in front of it, so the board is
       // to the side, up a little and behind. The page can change it (api.aim).
       const api = { aim: new THREE.Vector3(3.3, 1.05, -2.8) };
       const toward = new THREE.Vector3(); const upY = new THREE.Vector3(0, 1, 0);
-      // extra (optional): { shape: the lip shape now, aim: where to point (else the board) }.
+      const ease = (x) => x * x * (3 - 2 * x);
+      // extra (optional): { shape: the lip shape now, aim: where to point (else the board),
+      //   walk: 0..1 while walking, heading: the direction walked (radians, 0 = toward the class) }.
       function update(t, dt, talking, mouth, extra) {
         R.reset();
         relaxed(R, 1);
+        const k = Math.min(1, dt * 6);
+        walk += ((extra && extra.walk > 0.05 ? Math.min(1, extra.walk) : 0) - walk) * k;
+        if (walk > 0.01) stride += dt * 6.6 * Math.max(0.35, walk);
         // Breathing and a small sway.
         const br = Math.sin(t * 1.5);
         R.turn('Spine1', 1, 0, 0, br * 0.015);
-        R.turn('Spine', 0, 0, 1, Math.sin(t * 0.45 + seed) * 0.015);
+        R.turn('Spine', 0, 0, 1, Math.sin(t * 0.45 + seed) * 0.015 * (1 - walk));
         // Turning toward the board (+x) to point at it with the stick while explaining.
-        const toBoard = talking && Math.sin(t * 0.55) > -0.2;
+        // Not while walking: she gets where she is going first.
+        const toBoard = talking && walk < 0.3 && Math.sin(t * 0.55) > -0.2;
         point += ((toBoard ? 1 : 0) - point) * Math.min(1, dt * 3);
-        body.rotation.y = 0.15 + point * 1.0;
+        // Facing: the way she walks, or the board when pointing, or the class.
+        const want = walk > 0.3 && extra && typeof extra.heading === 'number' ? extra.heading : 0.15 + point * 1.0;
+        let dy = want - yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+        yaw += dy * Math.min(1, dt * 5);
+        body.rotation.y = yaw;
         // The right arm swings round to the board, the stick in line with it, its tip
         // moving a little along the line being explained.
         toward.copy(extra && extra.aim ? extra.aim : api.aim).normalize();
@@ -348,21 +363,50 @@
         holdStick(point);
         // The pointing hand closes round the stick.
         ['1', '2', '3', '4'].forEach((f) => { R.turn(`RFinger${f}1`, 1, 0, 0, point * 0.9); R.turn(`RFinger${f}2`, 1, 0, 0, point * 0.9); });
-        // The other hand talks: it lifts and opens toward the class.
-        const g = talking && !toBoard ? Math.abs(Math.sin(t * 2)) : 0;
-        R.turn('LUpperArm', 1, 0, 0, -g * 0.35);
-        R.turn('LForearm', 0, 1, 0, -g * 1.1);
-        R.turn('LHand', 1, 0, 0, g * 0.5);
-        // Head: nods while talking, turns with the body to the board and back.
-        R.turn('Neck', 0, 1, 0, point * 0.35 + (toBoard ? 0 : Math.sin(t * 0.4) * 0.12));
+        // Hand gestures while talking to the class: open palms, one hand explaining,
+        // both hands shaping an idea, a hand opening toward the class. Each lasts a
+        // couple of seconds and blends into the next, with small beats on the words.
+        const talkHands = talking && !toBoard ? 1 - walk : 0;
+        const slot = Math.floor((t + seed * 3) / 2.4) % 4; const into = ease(Math.min(1, ((t + seed * 3) % 2.4) / 0.6));
+        for (let i = 0; i < 4; i += 1) gw[i] += ((i === slot ? talkHands * into : 0) - gw[i]) * Math.min(1, dt * 4);
+        const beat = talkHands ? (Math.abs(Math.sin(t * 4.2 + seed)) - 0.5) * 0.12 : 0;
+        // How far each arm lifts forward, opens out to the side and bends at the elbow.
+        const np = 1 - point;
+        const lf = gw[0] * 0.6 + gw[1] * 0.85 + gw[2] * 0.8 + beat; const lo = gw[0] * 0.35 + gw[1] * 0.15 + gw[2] * 0.05; const lb = gw[0] * 1.0 + gw[1] * 1.4 + gw[2] * 1.3;
+        const rf = (gw[0] * 0.6 + gw[2] * 0.8 + gw[3] * 0.55 - beat) * np; const ro = (gw[0] * 0.35 + gw[2] * 0.05 + gw[3] * 0.5) * np; const rb = (gw[0] * 1.0 + gw[2] * 1.3 + gw[3] * 0.8) * np;
+        R.turn('LUpperArm', 0, 0, 1, lo); R.turn('LUpperArm', 1, 0, 0, -Math.max(0, lf));
+        R.turn('LForearm', 0, 1, 0, -lb);
+        R.turn('LHand', 0, 0, 1, 0.9 * (gw[0] + gw[1]));
+        R.turn('LHand', 1, 0, 0, 0.25 * gw[1] * Math.sin(t * 2.1));
+        R.turn('RUpperArm', 0, 0, 1, -ro); R.turn('RUpperArm', 1, 0, 0, -Math.max(0, rf));
+        R.turn('RForearm', 0, 1, 0, rb);
+        R.turn('RHand', 0, 0, 1, -0.9 * (gw[0] + gw[3]) * np);
+        // Open fingers on the open-palm gestures.
+        ['1', '2', '3', '4'].forEach((f) => { R.turn(`LFinger${f}1`, 1, 0, 0, -0.2 * (gw[0] + gw[1])); });
+        // Walking: legs stride, arms swing the other way, a little bob and twist.
+        if (walk > 0.01) {
+          const sw = Math.sin(stride) * 0.3 * walk;
+          R.turn('LThigh', 1, 0, 0, -sw); R.turn('RThigh', 1, 0, 0, sw);
+          R.turn('LCalf', 1, 0, 0, Math.max(0, Math.sin(stride + 1.4)) * 0.6 * walk);
+          R.turn('RCalf', 1, 0, 0, Math.max(0, Math.sin(stride + 1.4 + Math.PI)) * 0.6 * walk);
+          R.turn('LFoot', 1, 0, 0, Math.max(0, -Math.sin(stride)) * 0.25 * walk);
+          R.turn('RFoot', 1, 0, 0, Math.max(0, Math.sin(stride)) * 0.25 * walk);
+          R.turn('LUpperArm', 1, 0, 0, sw * 0.7); R.turn('RUpperArm', 1, 0, 0, -sw * 0.7 * (1 - point));
+          R.turn('LForearm', 0, 1, 0, -0.25 * walk); R.turn('RForearm', 0, 1, 0, 0.25 * walk);
+          R.turn('Spine', 0, 1, 0, sw * 0.18); R.turn('Spine2', 0, 1, 0, -sw * 0.22);
+        }
+        body.position.y = walk > 0.01 ? Math.abs(Math.cos(stride)) * 0.022 * walk : 0;
+        // Head: nods while talking, turns with the body to the board and back, and
+        // looks out at the class while walking and gesturing.
+        R.turn('Neck', 0, 1, 0, point * 0.35 + (toBoard ? 0 : Math.sin(t * 0.4) * 0.12 * (1 - walk)) - (walk > 0.3 ? (yaw - 0.15) * 0.45 * walk : 0));
         R.turn('Neck', 1, 0, 0, -point * 0.08);
         R.turn('Head', 1, 0, 0, talking ? Math.sin(t * 3.1) * 0.05 : Math.sin(t * 0.8) * 0.02);
         R.turn('Head', 0, 0, 1, talking ? Math.sin(t * 1.7) * 0.03 : 0);
-        face(R, t, talking, mouth, seed, extra && extra.shape);
-        if (wearing.cape) wearing.cape.rotation.x = 0.08 + Math.sin(t * 2.2) * 0.04 + point * 0.06;
+        face(R, t, talking, mouth, seed, extra && extra.shape, c.jaw);
+        if (wearing.cape) wearing.cape.rotation.x = 0.08 + Math.sin(t * 2.2) * 0.04 + point * 0.06 + walk * 0.12;
       }
       update(0, 0.016, false, 0);
-      return Object.assign(api, { group: root, update, kind: 'person', lifelike: true });
+      return Object.assign(api, { group: root, update, kind: 'person', lifelike: true, walks: true });
     });
   }
 
