@@ -156,15 +156,18 @@
   }
 
   // The face: blinking, the jaw and lips with the voice, brows that lift now and then.
-  function face(R, t, talking, mouth, seed) {
+  // shape (optional): the lip shape from the words, { open, wide, round }.
+  function face(R, t, talking, mouth, seed, shape) {
     const cyc = (t + seed * 1.7) % 4.2; const blink = cyc < 0.14 ? Math.sin((cyc / 0.14) * Math.PI) : 0;
     R.turn('LEyeBlinkTop', 1, 0, 0, blink * 0.5); R.turn('REyeBlinkTop', 1, 0, 0, blink * 0.5);
     R.turn('LEyeBlinkBottom', 1, 0, 0, -blink * 0.12); R.turn('REyeBlinkBottom', 1, 0, 0, -blink * 0.12);
     const open = talking ? Math.min(1, mouth) : 0;
-    R.turn('MJaw', 1, 0, 0, open * 0.2);
-    R.turn('MBottomLip', 1, 0, 0, open * 0.12);
-    R.turn('MUpperLip', 1, 0, 0, -open * 0.06);
-    const smile = 0.06 + (talking ? Math.max(0, Math.sin(t * 0.9 + seed)) * 0.05 : 0.03);
+    const wide = talking && shape ? shape.wide : 0.3; const round = talking && shape ? shape.round : 0;
+    R.turn('MJaw', 1, 0, 0, open * 0.22);
+    R.turn('MBottomLip', 1, 0, 0, open * 0.13 - round * 0.04);
+    R.turn('MUpperLip', 1, 0, 0, -open * 0.07 + round * 0.03);
+    // "ee" pulls the corners back, "oo" brings them in toward a round mouth.
+    const smile = 0.06 + (talking ? Math.max(0, Math.sin(t * 0.9 + seed)) * 0.04 : 0.03) + (wide - 0.3) * 0.07 - round * 0.1;
     R.turn('LMouthCorner', 0, 1, 0, smile); R.turn('RMouthCorner', 0, 1, 0, -smile);
     const brow = talking ? Math.max(0, Math.sin(t * 1.3 + seed)) * 0.1 : 0;
     ['LInnerEyebrow', 'RInnerEyebrow', 'MMiddleEyebrow', 'LOuterEyebrow', 'ROuterEyebrow'].forEach((b) => R.turn(b, 1, 0, 0, -brow));
@@ -323,7 +326,8 @@
       // to the side, up a little and behind. The page can change it (api.aim).
       const api = { aim: new THREE.Vector3(3.3, 1.05, -2.8) };
       const toward = new THREE.Vector3(); const upY = new THREE.Vector3(0, 1, 0);
-      function update(t, dt, talking, mouth) {
+      // extra (optional): { shape: the lip shape now, aim: where to point (else the board) }.
+      function update(t, dt, talking, mouth, extra) {
         R.reset();
         relaxed(R, 1);
         // Breathing and a small sway.
@@ -336,7 +340,7 @@
         body.rotation.y = 0.15 + point * 1.0;
         // The right arm swings round to the board, the stick in line with it, its tip
         // moving a little along the line being explained.
-        toward.copy(api.aim).normalize();
+        toward.copy(extra && extra.aim ? extra.aim : api.aim).normalize();
         toward.y += Math.sin(t * 2.3) * 0.04; toward.x += Math.sin(t * 1.1) * 0.04;
         toward.applyAxisAngle(upY, -body.rotation.y);
         R.turn('RForearm', 0, 1, 0, -0.05 * point);   // straighten the elbow
@@ -354,7 +358,7 @@
         R.turn('Neck', 1, 0, 0, -point * 0.08);
         R.turn('Head', 1, 0, 0, talking ? Math.sin(t * 3.1) * 0.05 : Math.sin(t * 0.8) * 0.02);
         R.turn('Head', 0, 0, 1, talking ? Math.sin(t * 1.7) * 0.03 : 0);
-        face(R, t, talking, mouth, seed);
+        face(R, t, talking, mouth, seed, extra && extra.shape);
         if (wearing.cape) wearing.cape.rotation.x = 0.08 + Math.sin(t * 2.2) * 0.04 + point * 0.06;
       }
       update(0, 0.016, false, 0);

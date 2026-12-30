@@ -193,6 +193,7 @@
     space: /planet|\bsun\b|moon|orbit|solar|star|earth|season|eclipse|gravity|phase|tilt|axis|rotat|revolv/i,
     gravity: /gravit|apple|newton|fall|drop|weight|orbit|9\.8|attract|free fall|moon|planet|satellite/i,
     rocket: /rocket|launch|thrust|lift-?off|third law|action|reaction|exhaust|spacecraft|space ?ship|propel|space travel|space exploration/i,
+    circular: /circular|centripetal|centrifugal|round (a |the )?(bend|curve|track|corner)|banked|orbit|merry-go-round|angular|turn/i,
     forces: /force|push|pull|friction|gravity|newton|motion|accelerat|mass|net|balanced|unbalanced|weight/i,
     circuit: /circuit|current|battery|bulb|voltage|resist|series|parallel|switch|electric|ohm/i,
     wave: /wave|amplitude|wavelength|frequency|sound|light|vibrat|hertz|crest|trough/i,
@@ -304,6 +305,7 @@
       }
       case 'gravity': o.kind = oneOf(raw.kind, ['apple', 'orbit'], 'apple'); break;
       case 'rocket': break;
+      case 'circular': break;
       case 'circuit': o.kind = oneOf(raw.kind, ['series', 'parallel'], 'series'); o.bulbs = Math.round(numIn(raw.bulbs, 1, 3) || 1); o.closed = raw.closed !== false; break;
       case 'wave': o.kind = oneOf(raw.kind, ['transverse', 'longitudinal'], 'transverse'); o.focus = oneOf(raw.focus, ['amplitude', 'wavelength', 'frequency'], ''); break;
       case 'matter': o.state = oneOf(raw.state, ['solid', 'liquid', 'gas'], ''); if (!o.state) return null; break;
@@ -547,6 +549,7 @@
       return { type: 'wave', kind: has(/longitudinal|compression|sound/) ? 'longitudinal' : 'transverse', focus: has(/amplitude/) ? 'amplitude' : has(/wavelength/) ? 'wavelength' : has(/frequency|hertz/) ? 'frequency' : '' };
     }
     if (has(/kinetic|potential energy|pendulum|roller coaster|conservation of energy/)) return { type: 'energy', kind: has(/pendulum/) ? 'pendulum' : 'coaster' };
+    if (has(/circular motion|centripetal|centrifugal|uniform circular|round (a |the )?(bend|curve|track|corner)|banked (curve|track|road)|merry-go-round/)) return { type: 'circular' };
     if (has(/\brockets?\b|lift-?off|\bthrust\b|third law|action.{0,24}reaction|equal and opposite/)) return { type: 'rocket' };
     if (has(/gravit|free fall|falling apple|apples? (fell|falls|falling|drop)|(fall|falls|falling|drops?) to (the )?(ground|earth)|9\.8\s*m/) && !/\d\s*(n|newtons?)\b/.test(low)) {
       return { type: 'gravity', kind: has(/orbit|moon|planet|satellite/) && !has(/apple/) ? 'orbit' : 'apple' };
@@ -1564,6 +1567,25 @@
     return { group: g, sway: false, update };
   };
 
+  // A car going round a little track, with its speed along the track and the pull to the center.
+  B.circular = (THREE, mat) => {
+    const g = new THREE.Group(); const k = kit(THREE, mat, g);
+    const track = k.add(new THREE.RingGeometry(0.62, 0.98, 48), 0x3f3f46, 0, -0.55, 0); track.rotation.x = -Math.PI / 2;
+    const field = k.add(new THREE.CircleGeometry(0.62, 40), 0x3f8f4a, 0, -0.56, 0); field.rotation.x = -Math.PI / 2;
+    k.add(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 8), 0xf8fafc, 0, -0.35, 0);
+    const car = new THREE.Group(); g.add(car); const kc = kit(THREE, mat, car);
+    kc.add(new THREE.BoxGeometry(0.34, 0.12, 0.18), COL.red, 0, 0, 0); kc.add(new THREE.BoxGeometry(0.17, 0.09, 0.16), 0xfca5a5, -0.02, 0.1, 0);
+    const pull = new THREE.Group(); g.add(pull); kit(THREE, mat, pull).arrow([0, 0, 0], [0.55, 0, 0], COL.red, 0.025);
+    const vel = new THREE.Group(); g.add(vel); kit(THREE, mat, vel).arrow([0, 0, 0], [0.45, 0, 0], COL.green, 0.025);
+    let a = 0; const R = 0.8;
+    return { group: g, sway: false, update(t, dt) {
+      a += dt * 1.2;
+      const x = Math.cos(a) * R; const z = -Math.sin(a) * R;
+      car.position.set(x, -0.46, z); car.rotation.y = a + Math.PI / 2;
+      pull.position.set(x, -0.3, z); pull.rotation.y = Math.atan2(z, -x);
+      vel.position.set(x, -0.2, z); vel.rotation.y = a + Math.PI / 2;
+    } };
+  };
   B.forces = (THREE, mat, spec) => {
     const g = new THREE.Group(); const k = kit(THREE, mat, g);
     k.add(new THREE.BoxGeometry(2.4, 0.06, 0.6), 0x78716c, 0, -0.55, 0);
@@ -1851,7 +1873,7 @@
 
   // What the AI is told it can pick from (kept short; the server adds it to the prompt).
   const PROMPT = `Each beat may also have "model": the 3D model the class sees beside the board for that step. Use the real numbers from that beat. Pick one:
-{"type":"graph","fn":"2x+3"} | {"type":"triangles","a":{"name":"ABC","sides":[3,4,5]},"b":{"name":"DEF","sides":[3,4,5]},"rule":"sss|sas|asa|aas|hl|similar|congruent"} | {"type":"triangle","name":"ABC","sides":[3,4,5],"squares":true} | {"type":"angles","kind":"parallel|triangle|pair","values":[65]} | {"type":"fraction","parts":[[3,4],[1,2]]} | {"type":"percent","value":35} | {"type":"balance","left":"2x+3","right":"11"} | {"type":"numberline","points":[-3,2],"hop":[-3,2]} | {"type":"points","points":[[2,3],[-1,4]],"line":true} | {"type":"bars","values":[3,5,7],"mean":true} | {"type":"solid","shape":"cube|prism|cylinder|cone|sphere|pyramid","r":2,"h":5,"l":4,"w":3} | {"type":"circle","r":3,"show":"radius|diameter|circumference|area"} | {"type":"rect","w":6,"h":4,"show":"area|perimeter"} | {"type":"power","base":2,"exp":3} | {"type":"probability","kind":"coin|dice|spinner|marbles","counts":{"red":3,"blue":2}} | {"type":"ratio","a":3,"b":2} | {"type":"atom","element":"C"} | {"type":"molecule","formula":"H2O|CO2|O2|H2|N2|CH4|NH3|NaCl|HCl|O3|C6H12O6"} | {"type":"cell","kind":"plant|animal","focus":"nucleus|mitochondria|chloroplast|cell wall|membrane|vacuole"} | {"type":"photosynthesis","focus":"light|water|co2|oxygen|glucose"} | {"type":"watercycle","focus":"evaporation|condensation|precipitation|collection"} | {"type":"space","kind":"solar|moon|seasons|eclipse","focus":"mars"} | {"type":"gravity","kind":"apple|orbit"} (an apple falling from a tree, or the Moon held in orbit by the same pull) | {"type":"rocket"} (a rocket lifting off: thrust up, weight down) | {"type":"forces","arrows":[{"dir":"right","size":10,"label":"push"}],"object":"box|car|ball"} | {"type":"circuit","kind":"series|parallel","bulbs":2,"closed":true} | {"type":"wave","kind":"transverse|longitudinal","focus":"amplitude|wavelength|frequency"} | {"type":"matter","state":"solid|liquid|gas"} | {"type":"chain","items":["grass","rabbit","fox"]} | {"type":"population","trait":"survive|chosen"} | {"type":"punnett","p1":"Bb","p2":"bb"} | {"type":"dna"} | {"type":"magnet"} | {"type":"earthlayers","focus":"crust|mantle|outer core|inner core"} | {"type":"energy","kind":"pendulum|coaster"} | {"type":"plant"} | {"type":"organ","organ":"heart|lungs|brain|kidney|liver|eye|intestine","focus":"left ventricle"} (a lifelike organ; focus is one of its parts, e.g. heart: right atrium, left atrium, right ventricle, left ventricle, septum, valves, aorta, pulmonary artery, pulmonary veins, vena cava, coronary arteries; lungs: trachea, bronchi, left lung, right lung; brain: frontal lobe, parietal lobe, temporal lobe, occipital lobe, cerebellum, brainstem; eye: cornea, iris, pupil, lens, retina, optic nerve)
+{"type":"graph","fn":"2x+3"} | {"type":"triangles","a":{"name":"ABC","sides":[3,4,5]},"b":{"name":"DEF","sides":[3,4,5]},"rule":"sss|sas|asa|aas|hl|similar|congruent"} | {"type":"triangle","name":"ABC","sides":[3,4,5],"squares":true} | {"type":"angles","kind":"parallel|triangle|pair","values":[65]} | {"type":"fraction","parts":[[3,4],[1,2]]} | {"type":"percent","value":35} | {"type":"balance","left":"2x+3","right":"11"} | {"type":"numberline","points":[-3,2],"hop":[-3,2]} | {"type":"points","points":[[2,3],[-1,4]],"line":true} | {"type":"bars","values":[3,5,7],"mean":true} | {"type":"solid","shape":"cube|prism|cylinder|cone|sphere|pyramid","r":2,"h":5,"l":4,"w":3} | {"type":"circle","r":3,"show":"radius|diameter|circumference|area"} | {"type":"rect","w":6,"h":4,"show":"area|perimeter"} | {"type":"power","base":2,"exp":3} | {"type":"probability","kind":"coin|dice|spinner|marbles","counts":{"red":3,"blue":2}} | {"type":"ratio","a":3,"b":2} | {"type":"atom","element":"C"} | {"type":"molecule","formula":"H2O|CO2|O2|H2|N2|CH4|NH3|NaCl|HCl|O3|C6H12O6"} | {"type":"cell","kind":"plant|animal","focus":"nucleus|mitochondria|chloroplast|cell wall|membrane|vacuole"} | {"type":"photosynthesis","focus":"light|water|co2|oxygen|glucose"} | {"type":"watercycle","focus":"evaporation|condensation|precipitation|collection"} | {"type":"space","kind":"solar|moon|seasons|eclipse","focus":"mars"} | {"type":"gravity","kind":"apple|orbit"} (an apple falling from a tree, or the Moon held in orbit by the same pull) | {"type":"rocket"} (a rocket lifting off: thrust up, weight down) | {"type":"circular"} (a car going round a track: speed along the track, centripetal force toward the center) | {"type":"forces","arrows":[{"dir":"right","size":10,"label":"push"}],"object":"box|car|ball"} | {"type":"circuit","kind":"series|parallel","bulbs":2,"closed":true} | {"type":"wave","kind":"transverse|longitudinal","focus":"amplitude|wavelength|frequency"} | {"type":"matter","state":"solid|liquid|gas"} | {"type":"chain","items":["grass","rabbit","fox"]} | {"type":"population","trait":"survive|chosen"} | {"type":"punnett","p1":"Bb","p2":"bb"} | {"type":"dna"} | {"type":"magnet"} | {"type":"earthlayers","focus":"crust|mantle|outer core|inner core"} | {"type":"energy","kind":"pendulum|coaster"} | {"type":"plant"} | {"type":"organ","organ":"heart|lungs|brain|kidney|liver|eye|intestine","focus":"left ventricle"} (a lifelike organ; focus is one of its parts, e.g. heart: right atrium, left atrium, right ventricle, left ventricle, septum, valves, aorta, pulmonary artery, pulmonary veins, vena cava, coronary arteries; lungs: trachea, bronchi, left lung, right lung; brain: frontal lobe, parietal lobe, temporal lobe, occipital lobe, cerebellum, brainstem; eye: cornea, iris, pupil, lens, retina, optic nerve)
 Leave "model" out when none of these fits the beat.`;
 
   return { specFor, fromText: fromTextAny, topicSpec, sanitize, relevant, build, mathOf, parseFn, linearOf, organOf, ORGANS, ORGAN_PARTS, TYPES, PROMPT, FITS };

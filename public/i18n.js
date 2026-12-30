@@ -748,6 +748,28 @@
     ["slow down", "disminuyen", "ralentissent"],
     ["More light means more bubbles at first, then the rate levels off: something else, like the carbon dioxide, runs short. Add more carbon dioxide and the plateau goes up.", "Más luz da más burbujas al principio y luego el ritmo se estabiliza: falta otra cosa, como el dióxido de carbono. Agrega más dióxido de carbono y el límite sube.", "Plus de lumière donne d’abord plus de bulles, puis le rythme se stabilise : autre chose manque, comme le dioxyde de carbone. Ajoute du dioxyde de carbone et le plateau monte."],
     ["Why do the bubbles stop speeding up when the light is already very bright?", "¿Por qué las burbujas dejan de aumentar cuando la luz ya es muy brillante?", "Pourquoi les bulles n’augmentent-elles plus quand la lumière est déjà très forte ?"],
+    // ---- the topics panel and full screen ---------------------------------------
+    ["Grades and topics", "Grados y temas", "Années et sujets"],
+    ["On stage", "En el escenario", "Sur scène"],
+    ["Hide topics", "Ocultar temas", "Masquer les sujets"],
+    ["Full screen", "Pantalla completa", "Plein écran"],
+    ["Exit full screen", "Salir de pantalla completa", "Quitter le plein écran"],
+    ["This browser won't go full screen here.", "Este navegador no puede usar pantalla completa aquí.", "Ce navigateur ne peut pas passer en plein écran ici."],
+    // ---- shows acted out on the stage ---------------------------------------------
+    ["Road", "Carretera", "Route"],
+    ["Ice", "Hielo", "Glace"],
+    ["friction", "fricción", "frottement"],
+    ["moving", "en movimiento", "en mouvement"],
+    ["Friction stops it", "La fricción lo detiene", "Le frottement l’arrête"],
+    ["Slides far: little friction", "Se desliza lejos: poca fricción", "Glisse loin : peu de frottement"],
+    ["Stops fast: lots of friction", "Se detiene rápido: mucha fricción", "S’arrête vite : beaucoup de frottement"],
+    ["center", "centro", "centre"],
+    ["speed: along the track", "velocidad: a lo largo de la pista", "vitesse : le long de la piste"],
+    ["centripetal force: toward the center", "fuerza centrípeta: hacia el centro", "force centripète : vers le centre"],
+    ["feels like a push out (centrifugal)", "se siente como un empuje hacia fuera (centrífuga)", "on dirait une poussée vers l’extérieur (centrifuge)"],
+    ["No pull to the center: it goes straight", "Sin tirón hacia el centro: sigue recto", "Sans attraction vers le centre : elle va tout droit"],
+    ["Sun", "Sol", "Soleil"],
+    ["Sizes and distances are not to scale", "Los tamaños y las distancias no están a escala", "Les tailles et les distances ne sont pas à l’échelle"],
   ];
 
   // Lines with names or numbers in them. Each: [pattern, Spanish, French].

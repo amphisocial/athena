@@ -350,7 +350,7 @@
   }
 
   // Blink, glance and talk: called every frame.
-  function animateFace(face, t, talking, mouthOpen, seed) {
+  function animateFace(face, t, talking, mouthOpen, seed, shape) {
     if (face.visor) {
       // A helmet: the visor glows brighter as he speaks.
       const k = talking ? 0.45 + Math.min(1, mouthOpen) * 0.55 : 0.4 + Math.sin(t * 2) * 0.08;
@@ -366,7 +366,8 @@
     face.irises.forEach((ir) => { ir.position.x = gx * R * 0.045; ir.position.y = gy * R * 0.035; });
     const open = talking ? Math.max(0.06, mouthOpen) : 0;
     // A rough mouth shape from the sound: wider for "ee", rounder for "oo".
-    const wide = talking ? 1 + Math.sin(t * 7.3 + seed) * 0.18 * open - Math.max(0, Math.sin(t * 4.1)) * 0.22 * open : 1;
+    // With the words known, the shape comes from them.
+    const wide = !talking ? 1 : shape ? 0.78 + shape.wide * 0.35 - shape.round * 0.3 : 1 + Math.sin(t * 7.3 + seed) * 0.18 * open - Math.max(0, Math.sin(t * 4.1)) * 0.22 * open;
     face.mouth.scale.x = wide;
     face.inner.scale.y = 0.18 + open * 1.1;
     face.teeth.visible = !face.robot && open > 0.12;
@@ -544,8 +545,8 @@
     let point = 0;            // 0 = stick down, 1 = pointing at the board
     const seed = (id.length * 1.37) % 3;
     const slow = L.size ? 0.8 : 1;
-    function update(t, dt, talking, mouthOpen) {
-      animateFace(face, t, talking, mouthOpen, seed);
+    function update(t, dt, talking, mouthOpen, extra) {
+      animateFace(face, t, talking, mouthOpen, seed, extra && extra.shape);
       // Breathing, a small nod and sway.
       const br = Math.sin(t * 1.6 * slow);
       torso.scale.set(1 + br * 0.008, 1, 0.66 + br * 0.008);
@@ -710,7 +711,7 @@
       BP.person(THREE, a.id).then((q) => { live = q; root.remove(p.group); root.add(q.group); })
         .catch((e) => { if (typeof console !== 'undefined') console.warn('[avatar] lifelike model', e && e.message); });
       return { group: root, kind: 'person', size: p.size, scale: p.scale, get lifelike() { return Boolean(live); },
-        update(t, dt, talking, mouth) { (live || p).update(t, dt, talking, mouth); } };
+        update(t, dt, talking, mouth, extra) { (live || p).update(t, dt, talking, mouth, extra); } };
     }
     return p;
   }

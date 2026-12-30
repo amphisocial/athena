@@ -11,10 +11,25 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=lab1" />
-  <script src="/i18n.js?v=lab1"></script>
+  <link rel="stylesheet" href="/theater.css?v=side1" />
+  <script src="/i18n.js?v=side1"></script>
 </head>
 <body data-page="theater">
+  <!-- Grades, subjects and topics down the left; the stage takes the rest -->
+  <aside class="th-side" id="side" aria-label="Grades and topics">
+    <div class="th-side-head">
+      <b>Topics</b>
+      <label class="th-side-grade">Grade <select id="sideGrade" aria-label="Grade"></select></label>
+      <button type="button" class="th-x" id="sideClose" aria-label="Hide topics" title="Hide topics">‹</button>
+    </div>
+    <div class="th-side-subj" id="sideSubj" role="tablist" aria-label="Subject"></div>
+    <div class="th-side-scroll">
+      <section class="th-side-now" id="sideNow" hidden aria-label="On stage"></section>
+      <nav class="th-side-list" id="sideList" aria-label="Topics"></nav>
+    </div>
+  </aside>
+  <div class="th-side-shade" id="sideShade" hidden></div>
+
   <div class="th-app" id="app">
     <canvas id="scene" tabindex="0" aria-label="A theater where a teacher explains on a big stage"></canvas>
 
@@ -29,12 +44,13 @@
     </div>
 
     <header class="th-top">
+      <button type="button" class="th-chip th-side-btn" id="topicsBtn" aria-controls="side" aria-expanded="false" aria-label="Topics"><span aria-hidden="true">☰</span><span class="th-wide"> Topics</span></button>
       <a class="th-brand" href="/start?pick=1" aria-label="Boardsy home"><img src="/img/boardsy-logo.svg?v=boardsy13" alt="" /><span>Boardsy</span></a>
       <div class="th-title"><b id="tTitle">3D theater</b><small id="tMeta"></small></div>
       <div class="th-top-btns">
         <span class="th-live-pill" id="livePill" hidden></span>
         <button type="button" class="th-chip th-av-chip" id="avatarBtn" aria-label="Change the teacher"><span aria-hidden="true">👩‍🏫</span><span class="th-wide"> Teacher</span></button>
-        <button type="button" class="th-chip" id="topicsBtn">Topics</button>
+        <button type="button" class="th-chip" id="fullBtn" aria-pressed="false" aria-label="Full screen" title="Full screen" hidden><span aria-hidden="true">⛶</span></button>
         <button type="button" class="th-chip" id="labsBtn" aria-label="Hands-on labs"><span aria-hidden="true">🔬</span><span class="th-wide"> Labs</span></button>
         <button type="button" class="th-chip" id="liveBtn">Live class</button>
         <a class="th-chip th-exit" id="exitLink" href="/start" aria-label="Leave the 3D theater">✕</a>
@@ -224,21 +240,22 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="/speech-text.js?v=talk1"></script>
-  <script src="/learn-avatar.js?v=talk1"></script>
+  <script src="/learn-avatar.js?v=lips1"></script>
   <script src="/nickname.js?v=hands1"></script>
-  <script src="/theater-avatars.js?v=talk1"></script>
+  <script src="/theater-avatars.js?v=lips1"></script>
   <script src="/vendor/GLTFLoader.r128.js"></script>
   <script src="/vendor/meshopt_decoder.r128.js"></script>
   <script src="/vendor/SkeletonUtils.r128.js"></script>
-  <script src="/people3d.js?v=p6"></script>
+  <script src="/people3d.js?v=lips1"></script>
   <script src="/voice-in.js?v=talk1"></script>
   <script src="/zoom3d.js?v=z1"></script>
   <script src="/organs3d.js?v=o1"></script>
   <script src="/subjects.js?v=ap1"></script>
-  <script src="/theater-models.js?v=stage1"></script>
+  <script src="/theater-models.js?v=show1"></script>
   <script src="/decor3d.js?v=d2"></script>
   <script src="/rewards.js?v=r1"></script>
   <script src="/labs.js?v=lab1"></script>
-  <script src="/theater.js?v=lab1"></script>
+  <script src="/stage-shows.js?v=show1"></script>
+  <script src="/theater.js?v=side1"></script>
 </body>
 </html>
