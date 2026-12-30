@@ -1298,6 +1298,11 @@
     const TEACHER_SHOW = new THREE.Vector3(-3.4, 1.2, -1.55);
     const TEACHER_LAB = new THREE.Vector3(-4.5, 1.2, -2.3);   // a step further aside, so the lab's panel and rig both have room
     const teacherGoal = TEACHER_HOME.clone();
+    // While she explains at the side of the board, a teacher who can walk paces between
+    // her spot and a second one a little nearer the class, now and then.
+    const TEACHER_PACE = new THREE.Vector3(-4.4, 1.2, -2.9);
+    let paceAt = 0; let pacing = false; let front = false;
+    const boardAim = new THREE.Vector3(); const walkTo = new THREE.Vector3();
     let teacher = null;
     function makeTeacher(id) {
       if (AV) return AV.build(THREE, mat, id, makeOwl);
@@ -1449,8 +1454,9 @@
       bigProp = !show && (labOn || Boolean(spec && SCIENCE.has(spec.type)));
       placeProp();
       centerSpot.visible = bigProp;
-      const front = Boolean(show || bigProp);
+      front = Boolean(show || bigProp);
       const was = teacherGoal.x;
+      pacing = false; paceAt = 0;
       teacherGoal.copy(front ? (labOn ? TEACHER_LAB : TEACHER_SHOW) : TEACHER_HOME);
       if (show) showAim.set(show.center[0] - TEACHER_SHOW.x, show.center[1] - TEACHER_SHOW.y - 1.4, show.center[2] - TEACHER_SHOW.z);
       else if (bigProp) showAim.set(propGoal.pos.x - teacherGoal.x, 2.6 - teacherGoal.y - 1.4, -3.9 - teacherGoal.z);
@@ -1916,10 +1922,26 @@
         if (vis) { lips.open += (vis.open - lips.open) * Math.min(1, dt * 22); lips.wide += (vis.wide - lips.wide) * Math.min(1, dt * 18); lips.round += (vis.round - lips.round) * Math.min(1, dt * 18); }
         else { lips.open *= 0.8; lips.wide *= 0.9; lips.round *= 0.9; }
         const mouth = talking ? (vis ? lips.open : (Owl.mouth ? Owl.mouth(t) : Math.abs(Math.sin(t * 16)))) : 0;
-        // Walking to the front for a scene, and back.
         const tp = teacher.group.position;
-        if (tp.distanceToSquared(teacherGoal) > 1e-4) tp.lerp(teacherGoal, Math.min(1, dt * 2.2));
-        teacher.update(t, dt, talking, mouth, { shape: vis ? lips : null, aim: show || bigProp ? showAim : null });
+        // A teacher who walks (the lifelike one) paces while explaining at the board.
+        if (teacher.walks && !front) {
+          if (talking) paceAt += dt;
+          if (paceAt > 9) { paceAt = 0; pacing = !pacing; teacherGoal.copy(pacing ? TEACHER_PACE : TEACHER_HOME); }
+        }
+        // Walking to the front for a scene, and back: at a walking pace, slowing at the end.
+        let walk = 0; let heading = 0;
+        walkTo.copy(teacherGoal).sub(tp);
+        const far = walkTo.length();
+        if (far > 0.01) {
+          if (teacher.walks) {
+            const step = Math.min(far, dt * 2.3 * Math.min(1, 0.35 + far / 0.8));
+            tp.addScaledVector(walkTo, step / far);
+            walk = Math.min(1, far / 0.25); heading = Math.atan2(walkTo.x, walkTo.z);
+          } else tp.lerp(teacherGoal, Math.min(1, dt * 2.2));
+        } else tp.copy(teacherGoal);
+        // Pointing: at the scene when one plays, else at the board from wherever she stands.
+        boardAim.set(-tp.x * 0.57, 1.05, -6.6 - tp.z);
+        teacher.update(t, dt, talking, mouth, { shape: vis ? lips : null, aim: show || bigProp ? showAim : boardAim, walk, heading });
       }
       if (show) {
         if (showRise < 1) { showRise = Math.min(1, showRise + dt * 1.6); const e = 1 - Math.pow(1 - showRise, 3); show.group.position.y = -2.2 * (1 - e); }

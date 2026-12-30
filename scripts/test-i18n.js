@@ -149,8 +149,8 @@ atest('practice is asked for in French', async () => {
 
 // ---- characters in each language ---------------------------------------------------
 const AV = require('../public/theater-avatars.js');
-test('nine characters, each with lines in all three languages', () => {
-  assert.strictEqual(AV.LIST.length, 9);
+test('ten characters, each with lines in all three languages', () => {
+  assert.strictEqual(AV.LIST.length, 10);
   AV.LIST.forEach((c) => ['en', 'es', 'fr'].forEach((l) => {
     const x = c.lines[l];
     assert.ok(x && x.hello && x.right && x.wrong && Array.isArray(x.quips) && x.quips.length, `${c.id} ${l}`);

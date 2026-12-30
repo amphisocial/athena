@@ -2,7 +2,7 @@
  * theater-avatars.js — the teachers who can take the stage in the 3D theater,
  * and the classmates in the seats.
  *
- * Two suited teachers (the defaults), Athena the owl, and fun characters of our
+ * Three teachers (Ms. Reed, a lifelike model who walks the stage, is the default), Athena the owl, and fun characters of our
  * own: a spy, an acrobat, a gentle giant, a robot professor and two villains.
  * They are original designs, made in code from simple shapes: smooth limbs,
  * faces with eyes that blink and look around, mouths that move with the voice,
@@ -30,6 +30,13 @@
   // Each character's lines: hello, a word for a right and a wrong answer, and
   // a few quips said now and then between steps to keep it playful.
   const LIST = [
+    { id: 'teacher-b', name: 'Ms. Reed', emoji: '👩‍🏫', kind: 'teacher', gender: 'f', accent: 'us', pitch: 1.05, rate: 1.0, lilt: 0.08, pause: 1.1, neural: 'hannah', mood: '',
+      blurb: { en: 'Warm and lively, in a white blouse and a navy skirt. She walks the stage as she explains.', es: 'Cálida y animada, con blusa blanca y falda azul marino. Recorre el escenario mientras explica.', fr: 'Chaleureuse et vive, en chemisier blanc et jupe bleu marine. Elle arpente la scène en expliquant.' },
+      lines: {
+        en: { hello: "Hi everyone, I'm Ms. Reed.", right: "That's it, great thinking!", wrong: 'Not quite, try once more.', quips: ['Watch this part closely.', "You've got this."] },
+        es: { hello: 'Hola a todos, soy la profesora Reed.', right: '¡Eso es, muy bien pensado!', wrong: 'Casi, inténtalo otra vez.', quips: ['Mira esta parte con atención.', 'Tú puedes.'] },
+        fr: { hello: 'Bonjour à tous, je suis Madame Reed.', right: 'C’est ça, bien réfléchi !', wrong: 'Pas tout à fait, essaie encore.', quips: ['Regardez bien ce passage.', 'Tu vas y arriver.'] }
+      } },
     { id: 'teacher-f', name: 'Ms. Lane', emoji: '👩‍🏫', kind: 'teacher', gender: 'f', accent: 'us', pitch: 1.06, rate: 1.0, lilt: 0.08, pause: 1.1, neural: 'hannah', mood: '',
       blurb: { en: 'Calm and clear, in a blouse and a knee-length skirt.', es: 'Tranquila y clara, con blusa y falda a la rodilla.', fr: 'Calme et claire, en chemisier et jupe aux genoux.' },
       lines: {
@@ -94,9 +101,9 @@
         fr: { hello: 'À genoux devant l’Empereur Zéro ! Aujourd’hui, vous apprendrez... tout.', right: 'Impossible ! Tu as vaincu mon énigme.', wrong: 'Ha ! Zéro point... pour l’instant. Recommence.', quips: ['Mon armure n’arrête pas ton cerveau.', 'Contemplez l’étape suivante !', 'Mouhaha, suivez-moi !'] }
       } }
   ];
-  const DEFAULT = 'teacher-f';
-  const NAMES_ES = { 'Athena the owl': 'Atenea la lechuza', 'Emperor Zero': 'Emperador Cero', 'Professor Cog': 'Profesor Cog', 'Ms. Lane': 'Profesora Lane', 'Mr. Cole': 'Profesor Cole' };
-  const NAMES_FR = { 'Athena the owl': 'Athéna la chouette', 'Emperor Zero': 'Empereur Zéro', 'Professor Cog': 'Professeur Cog', 'Ms. Lane': 'Madame Lane', 'Mr. Cole': 'Monsieur Cole' };
+  const DEFAULT = 'teacher-b';
+  const NAMES_ES = { 'Athena the owl': 'Atenea la lechuza', 'Emperor Zero': 'Emperador Cero', 'Professor Cog': 'Profesor Cog', 'Ms. Lane': 'Profesora Lane', 'Ms. Reed': 'Profesora Reed', 'Mr. Cole': 'Profesor Cole' };
+  const NAMES_FR = { 'Athena the owl': 'Athéna la chouette', 'Emperor Zero': 'Empereur Zéro', 'Professor Cog': 'Professeur Cog', 'Ms. Lane': 'Madame Lane', 'Ms. Reed': 'Madame Reed', 'Mr. Cole': 'Monsieur Cole' };
 
   // Accents for each language the site speaks.
   const ACCENT_SETS = {
@@ -150,6 +157,7 @@
   // from simple shapes, so nothing is downloaded. Built at life size (about 1.85
   // tall, feet at 0, facing the audience along +z).
   const LOOKS = {
+    'teacher-b': { build: 'f', skin: 0xf3d3b8, eyes: 0x5b7a99, top: 0xf4f4f2, legs: 0x1f3a6b, shoes: 0x1b2333, hair: 0xd9b26a, hairStyle: 'long', skirt: true, lips: 0xc2415d },
     'teacher-f': { build: 'f', skin: 0xf3d3b8, eyes: 0x5b7a99, top: 0x6b7fc4, legs: 0x1f2430, shoes: 0x2b1d14, hair: 0x8a4b26, hairStyle: 'long', skirt: true, lips: 0xc2415d },
     'teacher-m': { build: 'm', skin: 0xeac4a2, eyes: 0x4a6a8a, top: 0x4b5563, legs: 0x374151, shoes: 0x111827, shirt: 0xffffff, tie: 0xb91c1c, hair: 0x3b2a1e, hairStyle: 'short', lips: 0xb0675a, suit: true, stubble: true },
     'hero-f': { build: 'f', skin: 0xf0c8a4, eyes: 0x0f766e, top: 0x1e293b, legs: 0x1e293b, shoes: 0x0f172a, boots: true, gloves: 0x0f172a, belt: 0x14b8a6, zip: 0x2dd4bf, gadget: 0x22d3ee, hair: 0x3b2314, hairStyle: 'bun', lips: 0xb83a52 },
@@ -710,7 +718,7 @@
       let live = null;
       BP.person(THREE, a.id).then((q) => { live = q; root.remove(p.group); root.add(q.group); })
         .catch((e) => { if (typeof console !== 'undefined') console.warn('[avatar] lifelike model', e && e.message); });
-      return { group: root, kind: 'person', size: p.size, scale: p.scale, get lifelike() { return Boolean(live); },
+      return { group: root, kind: 'person', size: p.size, scale: p.scale, get lifelike() { return Boolean(live); }, get walks() { return Boolean(live && live.walks); },
         update(t, dt, talking, mouth, extra) { (live || p).update(t, dt, talking, mouth, extra); } };
     }
     return p;
