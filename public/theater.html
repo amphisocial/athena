@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/theater.css?v=wait1" />
-  <script src="/i18n.js?v=wait1"></script>
+  <link rel="stylesheet" href="/theater.css?v=lab1" />
+  <script src="/i18n.js?v=lab1"></script>
 </head>
 <body data-page="theater">
   <div class="th-app" id="app">
@@ -35,6 +35,7 @@
         <span class="th-live-pill" id="livePill" hidden></span>
         <button type="button" class="th-chip th-av-chip" id="avatarBtn" aria-label="Change the teacher"><span aria-hidden="true">👩‍🏫</span><span class="th-wide"> Teacher</span></button>
         <button type="button" class="th-chip" id="topicsBtn">Topics</button>
+        <button type="button" class="th-chip" id="labsBtn" aria-label="Hands-on labs"><span aria-hidden="true">🔬</span><span class="th-wide"> Labs</span></button>
         <button type="button" class="th-chip" id="liveBtn">Live class</button>
         <a class="th-chip th-exit" id="exitLink" href="/start" aria-label="Leave the 3D theater">✕</a>
       </div>
@@ -60,6 +61,8 @@
       <div class="th-choices" id="choiceRow" role="group" aria-label="Pick an answer" hidden></div>
       <div class="th-end" id="endRow" hidden>
         <span id="endNote">That's the lesson!</span>
+        <button type="button" class="th-btn th-reveal" id="whyBtn" hidden>✍️ Say why</button>
+        <button type="button" class="th-btn th-reveal" id="labEndBtn" hidden>🔬 Try the lab</button>
         <button type="button" class="th-btn th-reveal" id="againBtn">↺ Start over</button>
         <button type="button" class="th-btn" id="newTopicBtn">📚 New topic</button>
       </div>
@@ -77,6 +80,13 @@
         <button type="button" class="th-btn" id="muteBtn" aria-pressed="false" aria-label="Sound on">🔊</button>
       </div>
     </div>
+
+    <!-- A hands-on lab: guess, test with sliders (the 3D rig on the stage changes), explain. -->
+    <section class="th-lab" id="labPanel" hidden aria-labelledby="labTitle">
+      <div class="th-lab-head"><h2 id="labTitle">Lab</h2><button type="button" class="th-x" id="labClose" aria-label="Close the lab">✕</button></div>
+      <ol class="th-lab-steps"><li data-s="guess">Guess</li><li data-s="test">Test</li><li data-s="explain">Explain</li></ol>
+      <div id="labBody"></div>
+    </section>
 
     <div class="th-toast" id="toast" role="status" hidden></div>
   </div>
@@ -105,6 +115,23 @@
   </dialog>
 
   <!-- Pick the teacher on the stage, and their voice -->
+  <!-- Say it in your words: after the quick check. -->
+  <dialog class="th-sheet" id="whySheet" aria-labelledby="whyTitle">
+    <form id="whyForm">
+      <div class="th-sheet-head"><h2 id="whyTitle">Say it in your words</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+      <p id="whyQ"></p>
+      <textarea id="whyText" rows="3" maxlength="400" placeholder="Because…"></textarea>
+      <p class="th-why-out" id="whyOut" hidden></p>
+      <div class="th-sheet-btns"><button type="submit" class="th-btn th-play" id="whySend">Check my reason</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="th-sheet" id="labSheet" aria-labelledby="labSheetTitle">
+    <div class="th-sheet-head"><h2 id="labSheetTitle">Hands-on labs</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
+    <p>Guess what will happen, test it with the sliders, then explain why.</p>
+    <div class="th-lab-list" id="labList"></div>
+  </dialog>
+
   <dialog class="th-sheet" id="avatarSheet" aria-labelledby="avatarTitle">
     <div class="th-sheet-head"><h2 id="avatarTitle">Pick your teacher</h2><button type="button" class="th-x" data-close aria-label="Close">✕</button></div>
     <p class="th-small" id="avatarNote">Pick who teaches on the stage, and how they sound.</p>
@@ -211,6 +238,7 @@
   <script src="/theater-models.js?v=stage1"></script>
   <script src="/decor3d.js?v=d2"></script>
   <script src="/rewards.js?v=r1"></script>
-  <script src="/theater.js?v=seat1"></script>
+  <script src="/labs.js?v=lab1"></script>
+  <script src="/theater.js?v=lab1"></script>
 </body>
 </html>

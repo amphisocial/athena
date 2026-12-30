@@ -3082,6 +3082,35 @@ app.post('/api/tutor/ask', async (req, res) => {
   }
 });
 
+// "Say it in your words": the student explains why, and the teacher gives short
+// feedback. Works for a lesson's quick check (topicId) or a hands-on lab (labId).
+const Labs = require('../public/labs.js');
+app.post('/api/tutor/why', async (req, res) => {
+  try {
+    const b = req.body || {};
+    let topic = null;
+    if (b.labId) {
+      const lab = Labs.byId(String(b.labId));
+      if (lab) topic = { title: lab.title, grade: lab.grade };
+    } else topic = await tutorTopic(b.topicId);
+    if (!topic) return res.status(404).json({ error: 'Topic not found.' });
+    const text = String(b.text || '').trim();
+    if (text.length < 3) return res.status(400).json({ error: 'Write a sentence first.' });
+    if (!hasAIKey()) return res.status(503).json({ error: "Athena can't read answers right now." });
+    const callAI = tutorAI();
+    if (!callAI) return res.status(429).json({ error: 'Athena is busy helping lots of students. Try again in a minute.' });
+    if (!tutorAllowed(req, TUTOR_ASK_PER_HOUR)) {
+      return res.status(429).json({ error: 'Athena needs a short break. Try again in a little while.' });
+    }
+    const out = await tutor.why(topic, { q: String(b.q || ''), right: String(b.right || ''), text, lang: i18n.fromReq(req), callAI });
+    if (!out) return res.status(503).json({ error: "Athena couldn't read that one. Try again." });
+    res.json(out);
+  } catch (e) {
+    console.error('tutor why failed:', e.message);
+    res.status(500).json({ error: "Athena couldn't read that one. Try again." });
+  }
+});
+
 // ---- Practice made on the fly (/practice) ---------------------------------
 // Flashcards, easy/medium/hard questions, word problems and timed tests for
 // the topics someone picks on /start. Public like the tutor, and inside the

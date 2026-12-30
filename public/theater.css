@@ -207,3 +207,62 @@ body { font: 500 15px/1.4 Inter, system-ui, -apple-system, sans-serif; color: #0
 /* Try again, in the caption when a lesson didn't load */
 .th-retry { display: inline-block; margin-left: 8px; padding: 6px 14px; border: 0; border-radius: 999px; background: #7c3aed; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .th-retry:focus-visible { outline: 3px solid #c4b5fd; outline-offset: 2px; }
+
+/* Guess before the lesson */
+.th-choice.th-guess { border-color: #c4b5fd; }
+.th-choice.th-guess b { background: #7c3aed; }
+
+/* Say it in your words */
+.th-why-out { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: #f1f5f9; color: #0f1e35; font: 600 15px/1.4 Inter, system-ui, sans-serif; }
+.th-why-out.is-good { background: #dcfce7; color: #14532d; }
+.th-why-out.is-fix { background: #fef3c7; color: #713f12; }
+#whySheet .th-sheet-btns { display: flex; justify-content: flex-end; margin-top: 10px; }
+#whySheet .th-play { font-size: 15px; padding: 0 16px; }
+
+/* Hands-on labs */
+.th-lab-list { display: grid; gap: 8px; }
+.th-lab-pick { display: flex; gap: 12px; align-items: center; text-align: left; border: 2px solid #e2e8f0; border-radius: 14px; background: #fff; padding: 10px 12px; cursor: pointer; font: 500 14px/1.3 Inter, system-ui, sans-serif; color: #0f1e35; }
+.th-lab-pick:hover { border-color: #7c3aed; }
+.th-lab-pick b { display: block; font-size: 15px; }
+.th-lab-pick small { display: block; color: #64748b; }
+.th-lab-pick em { display: inline-block; margin-top: 4px; font-style: normal; font-size: 12px; font-weight: 800; color: #fff; background: #16a34a; border-radius: 999px; padding: 2px 8px; }
+.th-lab-icon { font-size: 30px; }
+.th-lab { position: absolute; z-index: 6; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 64px); width: min(400px, calc(100% - 24px)); max-height: calc(100% - 84px); overflow: auto;
+  background: rgba(255, 255, 255, .97); color: #0f1e35; border-radius: 18px; padding: 14px; box-shadow: 0 16px 50px rgba(0, 0, 0, .45); font: 500 15px/1.4 Inter, system-ui, sans-serif; }
+.th-lab-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.th-lab-head h2 { margin: 0; font-size: 18px; }
+.th-lab-steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 10px 0; counter-reset: s; }
+.th-lab-steps li { flex: 1; text-align: center; border-radius: 999px; padding: 5px 4px; background: #f1f5f9; color: #64748b; font-weight: 800; font-size: 13px; counter-increment: s; }
+.th-lab-steps li::before { content: counter(s) ". "; }
+.th-lab-steps li.is-now { background: #7c3aed; color: #fff; }
+.th-lab-q { font-weight: 800; font-size: 17px; margin: 6px 0 10px; }
+.th-lab-choices { display: grid; gap: 8px; }
+.th-lab-tip { color: #475569; margin: 8px 0; font-size: 14px; }
+.th-lab-var { display: block; margin: 10px 0; }
+.th-lab-row { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.th-lab-row b { color: #7c3aed; white-space: nowrap; }
+.th-lab-var input[type="range"] { width: 100%; height: 30px; accent-color: #7c3aed; }
+.th-lab-out { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; background: #eff6ff; border-radius: 12px; padding: 8px 12px; margin: 6px 0; font-weight: 700; }
+.th-lab-out b { font-size: 22px; color: #1d4ed8; white-space: nowrap; }
+.th-lab-out.is-extra b { font-size: 18px; }
+.th-lab-graph { display: block; width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 12px; margin: 8px 0; background: #fff; }
+.th-lab-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.th-lab-btns .th-btn { border: 2px solid #e2e8f0; }
+.th-lab-btns .th-reveal { border-color: #16a34a; }
+.th-lab-rec { background: #2563eb; color: #fff; border-color: #2563eb !important; }
+.th-lab-count { margin: 0 0 6px; color: #64748b; font-size: 13px; }
+.th-lab-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.th-lab-table th, .th-lab-table td { border-bottom: 1px solid #e2e8f0; padding: 4px 6px; text-align: right; }
+.th-lab-table th { color: #475569; font-weight: 700; }
+.th-lab-result { margin: 6px 0; padding: 10px 12px; border-radius: 12px; font-weight: 600; }
+.th-lab-result.is-good { background: #dcfce7; color: #14532d; }
+.th-lab-result.is-fix { background: #fef3c7; color: #713f12; }
+.th-lab-why label { display: block; margin: 10px 0 6px; }
+.th-lab-why textarea { width: 100%; border: 2px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; font: 500 16px/1.35 Inter, system-ui, sans-serif; box-sizing: border-box; }
+.th-lab-why .th-play { margin-top: 8px; font-size: 15px; padding: 0 16px; }
+/* While a lab is open the panel is the controls: the lesson bar and reactions step aside. */
+.th-app.is-lab .th-bottom, .th-app.is-lab .th-react, .th-app.is-lab .th-cheer { display: none; }
+@media (max-width: 640px) {
+  .th-lab { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); left: 8px; right: 8px; width: auto; max-height: 56%; padding: 12px; }
+  .th-lab-head h2 { font-size: 16px; }
+}

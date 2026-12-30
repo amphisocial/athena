@@ -60,7 +60,7 @@
   applyVoice();
 
   // ---- lesson state -------------------------------------------------------------
-  const T = { topic: null, lesson: null, step: -1, playing: false, reveal: false, pick: null, answer: null, loading: false, error: '' };
+  const T = { topic: null, lesson: null, step: -1, playing: false, reveal: false, pick: null, answer: null, loading: false, error: '', guess: null, tries: 0, replay: false };
   let speakSeq = 0;
   let talking = false;
   let room = 'theater';
@@ -88,7 +88,40 @@
     const why = String(c.why || '').trim();
     const right = answer >= 0 ? `The answer is ${LETTERS[answer]}: ${choices[answer]}.` : '';
     const reveal = String(c.reveal || '').trim() || [right, why].filter(Boolean).join(' ') || 'Talk it over: how did you work it out?';
-    return { q: String(c.q).trim(), choices: choices.filter(Boolean).length ? choices : [], answer, why, reveal };
+    // The step that explains the answer, so a wrong pick can hear it again.
+    let step = Number(c.step);
+    if (!(Number.isInteger(step) && step >= 0 && step < nBeats())) step = answer >= 0 ? stepByWords(`${choices[answer]} ${why} ${c.q}`) : -1;
+    return { q: String(c.q).trim(), choices: choices.filter(Boolean).length ? choices : [], answer, why, reveal, step };
+  }
+  function stepByWords(text) {
+    const words = (x) => new Set(String(x || '').toLowerCase().match(/[a-z0-9\u00c0-\u024f]{4,}/g) || []);
+    const want = words(text);
+    let best = -1; let top = 0;
+    (T.lesson.beats || []).forEach((b, i) => {
+      let n = 0; words(`${b.say} ${b.board}`).forEach((w) => { if (want.has(w)) n += 1; });
+      if (n > top) { top = n; best = i; }
+    });
+    return best;
+  }
+  // Fixed words that go inside longer spoken lines are translated on their own.
+  const tx = (x) => (window.BoardsyI18n ? window.BoardsyI18n.tr(x) : x);
+  // "Guess first": a question before the lesson starts, answered by the lesson.
+  function predictInfo() {
+    const p = T.lesson && T.lesson.predict;
+    if (!p || !String(p.q || '').trim() || !Array.isArray(p.choices)) return null;
+    const choices = p.choices.slice(0, 3).map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
+    if (choices.length < 2) return null;
+    const answer = Number(p.answer);
+    return { q: String(p.q).trim(), choices, answer: Number.isInteger(answer) && answer >= 0 && answer < choices.length ? answer : -1, reveal: String(p.reveal || '').trim() };
+  }
+  const atGuess = () => Boolean(T.lesson) && !T.answer && T.step < 0 && T.guess == null && Boolean(predictInfo());
+  // After the lesson: how the guess at the start went.
+  function guessText() {
+    const p = predictInfo();
+    if (!p || T.guess == null || !p.choices[T.guess]) return '';
+    const said = p.choices[T.guess];
+    const right = p.answer >= 0 && T.guess === p.answer;
+    return `${tx('At the start you guessed')} "${said}"${right ? `. ${tx('You were right!')}` : '.'} ${p.reveal}`.trim();
   }
   const hasCheck = () => Boolean(checkInfo());
   // What the teacher says when the answer is shown, with a word for the student's pick.
@@ -98,7 +131,7 @@
     const a = avInfo();
     let pre = '';
     if (T.pick != null && ck.answer >= 0) pre = T.pick === ck.answer ? `${a.right} ` : `${a.wrong} `;
-    return pre + ck.reveal;
+    return [pre + ck.reveal, guessText()].filter(Boolean).join(' ');
   }
   const lastStep = () => (hasCheck() ? nBeats() : nBeats() - 1);
   const isStudent = () => Boolean(live && live.role === 'student');
@@ -111,9 +144,16 @@
   function textFor(step) {
     const L = T.lesson;
     if (!L) return '';
-    if (step < 0) return [avInfo().hello, L.hook].filter(Boolean).join(' ');
+    if (step < 0) {
+      const p = T.guess == null ? predictInfo() : null;
+      const ask = p ? `${tx('Before we start, take a guess.')} ${p.q} ${p.choices.map((c, i) => `${LETTERS[i]}, ${c}.`).join(' ')}` : '';
+      return [avInfo().hello, L.hook, ask].filter(Boolean).join(' ');
+    }
     if (step < nBeats()) {
-      const line = (L.beats[step] && (L.beats[step].say || L.beats[step].board)) || '';
+      let line = (L.beats[step] && (L.beats[step].say || L.beats[step].board)) || '';
+      if (T.replay) return `${tx("Not quite. Let's look at this step again.")} ${line}`;
+      // With no quick check, the last step ends with how the guess went.
+      if (step === nBeats() - 1 && !hasCheck() && guessText()) line = `${line} ${guessText()}`;
       // Now and then the character adds one of their fun lines.
       const q = avInfo().quips;
       return step % 2 === 1 && q && q.length && line ? `${q[Math.floor(step / 2) % q.length]} ${line}` : line;
@@ -122,7 +162,7 @@
     if (ck) {
       if (T.reveal) return revealText();
       const opts = ck.choices.length ? ` ${ck.choices.map((c, i) => `${LETTERS[i]}, ${c}.`).join(' ')}` : '';
-      return `Quick check. ${ck.q}${opts}`;
+      return `${T.tries ? tx('Now try again.') : tx('Quick check.')} ${ck.q}${opts}`;
     }
     return '';
   }
@@ -255,7 +295,7 @@
     const title = T.answer && T.answer.about && ansSteps().length ? T.answer.about : T.topic ? T.topic.title : 'Boardsy theater';
     let where = '';
     if (T.answer) where = T.answer.steps && T.answer.step >= 0 && T.answer.steps.length ? `Answer ${T.answer.step + 1} of ${T.answer.steps.length}` : 'Your question';
-    else if (T.lesson) where = T.step < 0 ? 'Let\'s start' : T.step < nBeats() ? `Step ${T.step + 1} of ${nBeats()}` : 'Quick check';
+    else if (T.lesson) where = atGuess() ? 'Take a guess' : T.step < 0 ? 'Let\'s start' : T.step < nBeats() ? `Step ${T.step + 1} of ${nBeats()}` : 'Quick check';
     g.textBaseline = 'middle';
     g.font = '700 46px Inter, system-ui, sans-serif';
     if (where && window.BoardsyI18n) where = window.BoardsyI18n.tr(where);
@@ -285,6 +325,11 @@
         const y = fitText(g, asked, { x: body.x, y: body.y, w: body.w, h: 170 }, { max: 58, min: 34, color: '#6d28d9', align: 'left', valign: 'top' });
         fitText(g, A.a || `${teacherName()} is thinking…`, { x: body.x, y: y + 10, w: body.w, h: BH - y - 70 }, { max: 72, min: 32, weight: 600, align: 'left', valign: 'top', color: A.a ? '#0f1e35' : '#64748b' });
       }
+    } else if (T.step < 0 && atGuess()) {
+      // The guess before the lesson: the hook small, the question big.
+      const p = predictInfo();
+      const y = fitText(g, L.hook || '', { x: body.x, y: body.y, w: body.w, h: 150 }, { max: 54, min: 30, weight: 600, color: '#475569', valign: 'top' });
+      fitText(g, p.q, { x: body.x, y: Math.max(body.y + 170, y + 20), w: body.w, h: BH - Math.max(body.y + 170, y + 20) - 80 }, { max: 96, min: 40, weight: 800, color: '#7c3aed' });
     } else if (T.step < 0) {
       const sub = [T.topic && T.topic.grade ? `Grade ${T.topic.grade}` : '', T.topic && T.topic.strand].filter(Boolean).join(' · ');
       if (sub) fitText(g, sub, { x: body.x, y: body.y, w: body.w, h: 80 }, { max: 46, min: 30, weight: 600, color: '#64748b' });
@@ -312,7 +357,9 @@
     const t = textFor(T.step) || (T.step < 0 ? `Let's learn ${T.topic ? T.topic.title : 'this topic'}.` : '…');
     const hint = (s) => ` <span class="th-q" style="display:inline;margin:0">${s}</span>`;
     let extra = '';
-    if (T.step < 0 && !T.playing && !isStudent()) extra = hint('Press ▶ to start.');
+    if (atGuess()) extra = hint(isStudent() ? 'Tap your guess.' : "Tap your guess. It's fine to be wrong!");
+    else if (T.step < 0 && !T.playing && !isStudent()) extra = hint('Press ▶ to start.');
+    else if (T.replay) extra = hint('Listen again, then try the question once more.');
     else if (atCheck() && !T.reveal) {
       const ck = checkInfo();
       if (isStudent()) extra = hint(T.pick != null ? `You picked ${LETTERS[T.pick]}. Your teacher will show the answer.` : ck.choices.length ? 'Tap your answer.' : 'Think it over.');
@@ -392,6 +439,9 @@
     $('#againBtn').hidden = student;
     $('#newTopicBtn').hidden = Boolean(live);
     $('#endNote').textContent = student ? "That's the lesson! Your teacher may start another." : "That's the lesson!";
+    $('#whyBtn').hidden = !hasCheck() || isHost();
+    $('#labEndBtn').hidden = !labsForTopic().length;
+    $('#labsBtn').hidden = !window.BoardsyLabs;
     $('#askBtn').disabled = !T.topic;
     $('#askBtn').textContent = T.answer && T.answer.done && !T.answer.failed ? '🎤 Ask more' : '🎤 Ask';
     $('#askBtn').classList.toggle('is-followup', Boolean(T.answer && T.answer.done && !T.answer.failed));
@@ -436,10 +486,21 @@
   let choiceKey = '';
   function paintChoices() {
     const row = $('#choiceRow');
+    if (atGuess()) {
+      const p = predictInfo();
+      row.hidden = false;
+      row.setAttribute('aria-label', 'Pick your guess');
+      const key = JSON.stringify(['guess', p.choices]);
+      if (key === choiceKey) return;
+      choiceKey = key;
+      row.innerHTML = p.choices.map((c, i) => `<button type="button" class="th-choice th-guess" data-guess="${i}"><b>${LETTERS[i]}</b><span>${esc(c)}</span></button>`).join('');
+      return;
+    }
+    row.setAttribute('aria-label', 'Pick an answer');
     const ck = atCheck() && !T.reveal ? checkInfo() : null;
     const show = Boolean(ck && ck.choices.length);
     row.hidden = !show;
-    if (!show) { choiceKey = ''; return; }
+    if (!show) { if (choiceKey) row.innerHTML = ''; choiceKey = ''; return; }
     const key = JSON.stringify([ck.choices, T.pick]);
     if (key === choiceKey) return;
     choiceKey = key;
@@ -468,8 +529,10 @@
   function speakStep() {
     say(textFor(T.step), (seq) => {
       if (!T.playing || isStudent()) return;
-      // At the quick check the teacher waits for an answer; at the end, the lesson stops.
-      if (T.step >= lastStep() || T.step === nBeats()) {
+      // After hearing the step again, back to the question for a second try.
+      if (T.replay && T.step < nBeats()) { setTimeout(() => { if (seq === speakSeq && T.replay) { T.replay = false; go(nBeats()); } }, 600); return; }
+      // At the guess and the quick check the teacher waits for an answer; at the end, the lesson stops.
+      if (atGuess() || T.step >= lastStep() || T.step === nBeats()) {
         T.playing = false; paintControls(); capForStep(); share();
         return;
       }
@@ -477,9 +540,11 @@
     });
   }
 
-  function go(step) {
+  function go(step, replay) {
     if (!T.lesson) return;
+    T.replay = Boolean(replay);
     T.step = Math.max(-1, Math.min(lastStep(), step));
+    if (T.step < 0) T.tries = 0;
     T.answer = null;
     T.reveal = false;
     T.pick = null;
@@ -511,11 +576,30 @@
       drawBoard(); capForStep(); paintControls();
       return;
     }
+    // A wrong first answer: hear the step that explains it again, then try once more.
+    if (ck.answer >= 0 && i !== ck.answer && !T.tries && ck.step >= 0) {
+      T.tries = 1;
+      T.playing = true;
+      toast(`Not quite. Let's look at step ${ck.step + 1} again.`);
+      go(ck.step, true);
+      return;
+    }
     reveal();
+  }
+
+  function pickGuess(i) {
+    const p = predictInfo();
+    if (!atGuess() || !p || !(i >= 0 && i < p.choices.length)) return;
+    T.guess = i;
+    toast(`Your guess: ${p.choices[i]}. Let's find out!`);
+    if (isStudent()) { drawBoard(); capForStep(); paintControls(); return; }
+    T.playing = true;
+    go(0);
   }
 
   function restart() {
     if (!T.lesson) return;
+    T.guess = null;
     T.playing = true;
     go(-1);
   }
@@ -571,7 +655,8 @@
   async function loadTopic(id) {
     hush();
     const seq = ++loadSeq;
-    Object.assign(T, { topic: null, lesson: null, step: -1, playing: false, reveal: false, answer: null, loading: true, slow: false, error: '', retryId: '' });
+    Object.assign(T, { topic: null, lesson: null, step: -1, playing: false, reveal: false, answer: null, loading: true, slow: false, error: '', retryId: '', guess: null, tries: 0, replay: false });
+    closeLab();
     strokes = isStudent() ? strokes : [];
     drawBoard(); capForStep(); paintControls();
     const still = setTimeout(() => { if (seq === loadSeq && T.loading) { T.slow = true; capForStep(); } }, STILL_LOADING_MS);
@@ -597,6 +682,221 @@
     return !T.error;
   }
   function retryTopic() { if (T.retryId && !T.loading) loadTopic(T.retryId); }
+
+  // ---- say it in your words -------------------------------------------------------------
+  // After the quick check the student writes why the answer is right, and the
+  // stage teacher says what they got and what to add.
+  function whyAsk() {
+    const ck = checkInfo();
+    if (!ck) return null;
+    const right = ck.answer >= 0 ? ck.choices[ck.answer] : ck.reveal;
+    return { q: ck.q, right, prompt: ck.answer >= 0 ? `Why is "${right}" the answer?` : `${ck.q} Explain it in your own words.` };
+  }
+  function openWhy() {
+    const w = whyAsk();
+    if (!w || !T.topic) return;
+    $('#whyQ').textContent = w.prompt;
+    $('#whyOut').hidden = true; $('#whyOut').className = 'th-why-out';
+    $('#whySend').disabled = false;
+    openSheet('#whySheet');
+    setTimeout(() => { try { $('#whyText').focus(); } catch (_) {} }, 50);
+  }
+  async function sendWhy() {
+    const w = whyAsk();
+    const text = $('#whyText').value.trim();
+    if (!w || !T.topic) return;
+    const out = $('#whyOut');
+    if (text.length < 3) { out.hidden = false; out.textContent = 'Write a sentence first.'; return; }
+    $('#whySend').disabled = true;
+    out.hidden = false; out.className = 'th-why-out'; out.textContent = `${teacherName()} is reading…`;
+    try {
+      const d = await postJson('/api/tutor/why', { topicId: T.topic.id, q: w.q, right: w.right, text }, 30000);
+      out.className = `th-why-out ${d.good ? 'is-good' : 'is-fix'}`;
+      out.textContent = `${d.good ? '✅' : '💡'} ${d.feedback}`;
+      say(d.feedback);
+    } catch (e) {
+      out.textContent = e.slow ? 'That took too long. Try again.' : (e.message || 'Something went wrong. Try again.');
+    } finally { $('#whySend').disabled = false; }
+  }
+
+  // ---- hands-on labs -----------------------------------------------------------------------
+  // Guess → Test → Explain. Sliders change a 3D rig on the stage, the numbers and a
+  // graph update, the student records a few points, then says why it works. Labs
+  // are each student's own: they are not shared in a live class.
+  const LABS = window.BoardsyLabs || null;
+  let LAB = null;   // { lab, vals, stage: 'guess' | 'test' | 'explain', guess, points }
+  const labsForTopic = () => (LABS && T.topic ? LABS.forTopic(T.topic) : []);
+  function openLabs() {
+    if (!LABS) return;
+    const fit = labsForTopic().map((l) => l.id);
+    const list = LABS.LABS.slice().sort((a, b) => (fit.includes(b.id) ? 1 : 0) - (fit.includes(a.id) ? 1 : 0));
+    $('#labList').innerHTML = list.map((l) => `<button type="button" class="th-lab-pick" data-lab="${l.id}"><span class="th-lab-icon" aria-hidden="true">${l.icon}</span><span><b>${esc(l.title)}</b><small>${esc(l.short)}</small>${fit.includes(l.id) ? '<em>Fits this topic</em>' : ''}</span></button>`).join('');
+    openSheet('#labSheet');
+  }
+  function openLab(id) {
+    const lab = LABS && LABS.byId(id);
+    if (!lab) return;
+    if (T.playing) pause();
+    hush();
+    LAB = { lab, vals: LABS.values(lab, {}), stage: 'guess', guess: null, points: [], fb: null };
+    $('#labTitle').textContent = lab.title;
+    $('#labPanel').hidden = false;
+    $('#app').classList.add('is-lab');
+    if (scene3d) { try { scene3d.showLab(id, () => (LAB ? LAB.vals : null)); scene3d.setView('model', true); } catch (e) { console.warn('[theater] lab', e); } }
+    paintLab();
+    say(lab.predict.q);
+  }
+  function closeLab() {
+    if (!LAB) return;
+    LAB = null;
+    hush();
+    $('#labPanel').hidden = true;
+    $('#app').classList.remove('is-lab');
+    if (scene3d) { try { scene3d.hideLab(); scene3d.setView('seat'); } catch (e) { console.warn('[theater] lab', e); } }
+    capForStep(); paintControls();
+  }
+  const labOut = () => LABS.compute(LAB.lab, LAB.vals);
+  const unitOf = (u) => (u ? ` ${u}` : '');
+  function paintLab() {
+    if (!LAB) return;
+    const { lab, stage } = LAB;
+    $$('#labPanel [data-s]').forEach((li) => li.classList.toggle('is-now', li.dataset.s === stage));
+    const body = $('#labBody');
+    if (stage === 'guess') {
+      body.innerHTML = `<p class="th-lab-q">${esc(lab.predict.q)}</p><div class="th-lab-choices">${lab.predict.choices.map((c, i) => `<button type="button" class="th-choice" data-lguess="${i}"><b>${LETTERS[i]}</b><span>${esc(c)}</span></button>`).join('')}</div><p class="th-lab-tip">Take a guess, then test it.</p>`;
+      return;
+    }
+    if (stage === 'test') {
+      const o = labOut();
+      body.innerHTML = `<p class="th-lab-tip">${esc(lab.tip)}</p>
+        ${lab.vars.map((d) => `<label class="th-lab-var"><span class="th-lab-row"><span>${esc(d.label)}</span><b data-show="${d.k}">${LABS.fmt(LAB.vals[d.k], 1)}${unitOf(d.unit)}</b></span><input type="range" data-var="${d.k}" min="${d.min}" max="${d.max}" step="${d.step}" value="${LAB.vals[d.k]}" aria-label="${esc(d.label)}" /></label>`).join('')}
+        <div class="th-lab-out"><span>${esc(lab.out.label)}</span><b id="labOut">${LABS.fmt(o[lab.out.k], lab.out.d)}${unitOf(lab.out.unit)}</b></div>
+        ${lab.extra ? `<div class="th-lab-out is-extra"><span>${esc(lab.extra.label)}</span><b id="labExtra">${LABS.fmt(o[lab.extra.k], lab.extra.d)}${unitOf(lab.extra.unit)}</b></div>` : ''}
+        <canvas class="th-lab-graph" id="labGraph" width="640" height="300" aria-label="Graph of your results"></canvas>
+        <div class="th-lab-btns"><button type="button" class="th-btn th-lab-rec" data-lact="record">📍 Record this point</button><button type="button" class="th-btn th-reveal" data-lact="done"${LAB.points.length < 3 ? ' disabled' : ''}>I'm done testing</button></div>
+        <p class="th-lab-count" id="labCount">${LAB.points.length < 3 ? `Record at least 3 points (${LAB.points.length} so far).` : `${LAB.points.length} points recorded.`}</p>
+        ${labTable()}`;
+      drawLabGraph(false);
+      return;
+    }
+    // Explain: how the guess went, the pattern, then the student's own reason.
+    const right = LAB.guess === lab.predict.answer;
+    const said = LAB.guess != null ? lab.predict.choices[LAB.guess] : '';
+    body.innerHTML = `<p class="th-lab-result ${right ? 'is-good' : 'is-fix'}">${said ? `${right ? '✅ ' : ''}<span>You guessed</span> "${esc(said)}". ` : ''}${esc(lab.found)}</p>
+      <canvas class="th-lab-graph" id="labGraph" width="640" height="300" aria-label="Graph of your results and the full pattern"></canvas>
+      <form id="labWhyForm" class="th-lab-why"><label for="labWhy"><b>${esc(lab.why)}</b></label><textarea id="labWhy" rows="3" maxlength="400" placeholder="Explain it in your own words"></textarea>
+      <button type="submit" class="th-btn th-play" id="labWhySend">Check my reason</button></form>
+      <p class="th-why-out" id="labWhyOut" hidden></p>
+      <div class="th-lab-btns"><button type="button" class="th-btn" data-lact="again">↺ Test more</button><button type="button" class="th-btn" data-lact="other">🔬 Another lab</button><button type="button" class="th-btn" data-lact="close">Close</button></div>`;
+    drawLabGraph(true);
+    $('#labWhyForm').addEventListener('submit', (e) => { e.preventDefault(); sendLabWhy(); });
+  }
+  function labTable() {
+    if (!LAB.points.length) return '';
+    const { lab } = LAB;
+    const cols = lab.vars.map((d) => `${d.label}${d.unit ? ` (${d.unit})` : ''}`).concat(`${lab.out.label}${lab.out.unit ? ` (${lab.out.unit})` : ''}`);
+    return `<table class="th-lab-table"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${LAB.points.map((p) => `<tr>${lab.vars.map((d) => `<td>${LABS.fmt(p.vals[d.k], 1)}</td>`).join('')}<td>${LABS.fmt(p.y, lab.out.d)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function labInput(e) {
+    const r = e.target.closest('[data-var]');
+    if (!r || !LAB) return;
+    LAB.vals = LABS.values(LAB.lab, Object.assign({}, LAB.vals, { [r.dataset.var]: Number(r.value) }));
+    const d = LAB.lab.vars.find((x) => x.k === r.dataset.var);
+    const show = $(`[data-show="${r.dataset.var}"]`);
+    if (show) show.textContent = `${LABS.fmt(LAB.vals[d.k], 1)}${unitOf(d.unit)}`;
+    const o = labOut();
+    $('#labOut').textContent = `${LABS.fmt(o[LAB.lab.out.k], LAB.lab.out.d)}${unitOf(LAB.lab.out.unit)}`;
+    if (LAB.lab.extra && $('#labExtra')) $('#labExtra').textContent = `${LABS.fmt(o[LAB.lab.extra.k], LAB.lab.extra.d)}${unitOf(LAB.lab.extra.unit)}`;
+    drawLabGraph(false);
+  }
+  function labClick(e) {
+    if (!LAB) return;
+    const g = e.target.closest('[data-lguess]');
+    if (g) {
+      LAB.guess = Number(g.dataset.lguess); LAB.stage = 'test'; paintLab();
+      say(`${tx(LAB.lab.predict.choices[LAB.guess])}? ${tx("Let's test it.")} ${tx(LAB.lab.tip)}`);
+      return;
+    }
+    const b = e.target.closest('[data-lact]');
+    if (!b) return;
+    const act = b.dataset.lact;
+    if (act === 'record') {
+      const y = labOut()[LAB.lab.out.k];
+      const key = JSON.stringify(LAB.vals);
+      if (!LAB.points.some((p) => p.key === key)) LAB.points.push({ key, x: LAB.vals[LAB.lab.x], y, vals: Object.assign({}, LAB.vals) });
+      if (LAB.points.length > 12) LAB.points.shift();
+      paintLab();
+    } else if (act === 'done') {
+      if (LAB.points.length < 3) return;
+      LAB.stage = 'explain'; paintLab();
+      say(`${tx(LAB.lab.found)} ${tx(LAB.lab.why)}`);
+    } else if (act === 'again') { LAB.stage = 'test'; paintLab(); }
+    else if (act === 'other') { closeLab(); openLabs(); }
+    else if (act === 'close') closeLab();
+  }
+  async function sendLabWhy() {
+    if (!LAB) return;
+    const text = $('#labWhy').value.trim();
+    const out = $('#labWhyOut');
+    out.hidden = false; out.className = 'th-why-out';
+    if (text.length < 3) { out.textContent = 'Write a sentence first.'; return; }
+    $('#labWhySend').disabled = true;
+    out.textContent = `${teacherName()} is reading…`;
+    const lab = LAB.lab;
+    try {
+      const d = await postJson('/api/tutor/why', { labId: lab.id, q: lab.why, right: lab.found, text }, 30000);
+      if (!LAB || LAB.lab !== lab) return;
+      out.className = `th-why-out ${d.good ? 'is-good' : 'is-fix'}`;
+      out.textContent = `${d.good ? '✅' : '💡'} ${d.feedback}`;
+      say(d.feedback);
+    } catch (e) {
+      out.textContent = e.slow ? 'That took too long. Try again.' : (e.message || 'Something went wrong. Try again.');
+    } finally { const sb = $('#labWhySend'); if (sb) sb.disabled = false; }
+  }
+  // The graph: your recorded points, a hollow dot where the sliders are now, and,
+  // once you have explained, the full pattern as a dashed line.
+  function drawLabGraph(full) {
+    const cv = $('#labGraph');
+    if (!cv || !LAB || !cv.getContext) return;
+    const g = cv.getContext('2d');
+    if (!g) return;
+    const { lab } = LAB;
+    const xd = lab.vars.find((d) => d.k === lab.x);
+    const curve = [];
+    for (let i = 0; i <= 60; i += 1) {
+      const x = xd.min + ((xd.max - xd.min) * i) / 60;
+      curve.push([x, LABS.compute(lab, Object.assign({}, LAB.vals, { [lab.x]: x }))[lab.out.k]]);
+    }
+    const now = [LAB.vals[lab.x], labOut()[lab.out.k]];
+    let yMax = Math.max(now[1], ...LAB.points.map((p) => p.y), full ? Math.max(...curve.map((c) => c[1])) : 0);
+    if (lab.id === 'titration') yMax = 14;
+    yMax = yMax > 0 ? yMax * 1.12 : 1;
+    const W = cv.width; const H = cv.height; const L = 64; const B = 44; const R = 16; const Tp = 14;
+    const px = (x) => L + ((x - xd.min) / (xd.max - xd.min)) * (W - L - R);
+    const py = (y) => H - B - (Math.max(0, y) / yMax) * (H - B - Tp);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#e2e8f0'; g.lineWidth = 1;
+    for (let i = 0; i <= 4; i += 1) { const y = Tp + ((H - B - Tp) * i) / 4; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); }
+    g.strokeStyle = '#334155'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(L, Tp); g.lineTo(L, H - B); g.lineTo(W - R, H - B); g.stroke();
+    g.fillStyle = '#475569'; g.font = '600 20px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillText(`${xd.label}${xd.unit ? ` (${xd.unit})` : ''}`, (L + W - R) / 2, H - B + 14);
+    g.fillText(String(xd.min), L, H - B + 14 - 0); g.fillText(String(xd.max), W - R - 10, H - B + 14);
+    g.save(); g.translate(18, (Tp + H - B) / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle';
+    g.fillText(`${lab.out.label}${lab.out.unit ? ` (${lab.out.unit})` : ''}`, 0, 0); g.restore();
+    g.textAlign = 'right'; g.textBaseline = 'middle'; g.font = '600 16px Inter, system-ui, sans-serif';
+    g.fillText(LABS.fmt(yMax / 1.12, 1), L - 6, py(yMax / 1.12)); g.fillText('0', L - 6, H - B);
+    if (full) {
+      g.strokeStyle = '#7c3aed'; g.lineWidth = 3; g.setLineDash([10, 8]);
+      g.beginPath(); curve.forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y)))); g.stroke(); g.setLineDash([]);
+    }
+    const pts = LAB.points.slice().sort((a, b) => a.x - b.x);
+    if (pts.length > 1) { g.strokeStyle = '#2563eb'; g.lineWidth = 2; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(px(p.x), py(p.y)) : g.moveTo(px(p.x), py(p.y)))); g.stroke(); }
+    g.fillStyle = '#2563eb';
+    pts.forEach((p) => { g.beginPath(); g.arc(px(p.x), py(p.y), 8, 0, Math.PI * 2); g.fill(); });
+    if (!full) { g.strokeStyle = '#f97316'; g.lineWidth = 3; g.beginPath(); g.arc(px(now[0]), py(now[1]), 10, 0, Math.PI * 2); g.stroke(); }
+  }
 
   // ---- asking ------------------------------------------------------------------------
   // A student asks out loud (or types). The stage teacher answers, then shows it:
@@ -1036,7 +1336,9 @@
     }
     // The model follows the lesson: each step brings the model for what it says.
     // Nothing here may stop the lesson: a stage piece that fails to build is skipped.
+    let labOn = false;
     function stepModel() {
+      if (labOn) return;
       const spec = modelNow();
       if (spec && DECOR) { try { setTheme(DECOR.themeOf(spec.type)); } catch (e) { console.warn('[theater] stage', e); } }
       if (!spec || spec.key === propKey) return;
@@ -1045,6 +1347,21 @@
     }
     const setProp = stepModel;
     stepModel();
+    // A hands-on lab takes the pedestal while it is open; the lesson's model comes back after.
+    function showLab(id, getVals) {
+      const Labs = window.BoardsyLabs;
+      if (!Labs) return;
+      labOn = true;
+      showProp(() => {
+        const r = Labs.rig(THREE, id);
+        if (!r) throw new Error(`no rig for ${id}`);
+        // Stand it on the pedestal, whatever its shape.
+        const box = new THREE.Box3().setFromObject(r.group);
+        const root = new THREE.Group(); r.group.position.y = -0.9 - (Number.isFinite(box.min.y) ? box.min.y : -1); root.add(r.group);
+        return { group: root, sway: false, update(t, dt) { const v = getVals(); if (v) r.update(v, Math.min(0.05, dt)); } };
+      }, `lab:${id}`);
+    }
+    function hideLab() { labOn = false; propKey = ''; stepModel(); }
 
     // Classmates: in a live class these are the students who joined; on your own,
     // a few to keep you company.
@@ -1487,7 +1804,7 @@
     draw();   // one frame now, so a device that can't draw falls back straight away
     requestAnimationFrame(frame);
 
-    return { setProp, stepModel, setView, applyRoom, paintKids, paintTags, celebrate, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; }, get kids() { return kids; }, get confettiAlive() { return confetti.userData.alive || 0; }, get beamsOn() { return beams.filter((b) => b.visible).length; } };
+    return { setProp, stepModel, setView, showLab, hideLab, applyRoom, paintKids, paintTags, celebrate, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; }, get kids() { return kids; }, get confettiAlive() { return confetti.userData.alive || 0; }, get beamsOn() { return beams.filter((b) => b.visible).length; } };
   }
 
   // Athena in 3D: the same owl as the 3D school, with a beak that moves.
@@ -1937,7 +2254,18 @@
     $('#playBtn').addEventListener('click', () => (T.playing ? pause() : play()));
     $('#cap').addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) retryTopic(); });
     $('#nextBtn').addEventListener('click', next);
-    $('#choiceRow').addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) pickChoice(Number(b.dataset.pick)); });
+    $('#choiceRow').addEventListener('click', (e) => {
+      const g = e.target.closest('[data-guess]'); if (g) { pickGuess(Number(g.dataset.guess)); return; }
+      const b = e.target.closest('[data-pick]'); if (b) pickChoice(Number(b.dataset.pick));
+    });
+    $('#whyBtn').addEventListener('click', openWhy);
+    $('#whyForm').addEventListener('submit', (e) => { e.preventDefault(); sendWhy(); });
+    $('#labsBtn').addEventListener('click', openLabs);
+    $('#labEndBtn').addEventListener('click', () => { const l = labsForTopic(); if (l.length === 1) openLab(l[0].id); else openLabs(); });
+    $('#labList').addEventListener('click', (e) => { const b = e.target.closest('[data-lab]'); if (b) { closeSheet('#labSheet'); openLab(b.dataset.lab); } });
+    $('#labClose').addEventListener('click', closeLab);
+    $('#labBody').addEventListener('click', labClick);
+    $('#labBody').addEventListener('input', labInput);
     $('#againBtn').addEventListener('click', restart);
     $('#newTopicBtn').addEventListener('click', openTopicsFresh);
     $('#avatarBtn').addEventListener('click', openAvatars);
@@ -2150,5 +2478,5 @@
   }
 
   // For tests.
-  window.__theater = { T, cheerFor, myHandUp, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, retryTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, get scene() { return scene3d; }, follow };
+  window.__theater = { T, pickGuess, openLab, closeLab, get lab() { return LAB; }, cheerFor, myHandUp, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, retryTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, get scene() { return scene3d; }, follow };
 })();
