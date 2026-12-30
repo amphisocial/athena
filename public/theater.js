@@ -769,7 +769,7 @@
     $('#labTitle').textContent = lab.title;
     $('#labPanel').hidden = false;
     $('#app').classList.add('is-lab');
-    if (scene3d) { try { scene3d.showLab(id, () => (LAB ? LAB.vals : null)); scene3d.setView('model', true); } catch (e) { console.warn('[theater] lab', e); } }
+    if (scene3d) { try { scene3d.showLab(id, () => (LAB ? LAB.vals : null)); scene3d.setView('seat', true); } catch (e) { console.warn('[theater] lab', e); } }
     paintLab();
     say(lab.predict.q);
   }
@@ -1296,6 +1296,7 @@
     const TEACHER_HOME = new THREE.Vector3(-5.8, 1.2, -3.8);
     // While a scene plays on center stage, the teacher steps to the front to present it.
     const TEACHER_SHOW = new THREE.Vector3(-3.4, 1.2, -1.55);
+    const TEACHER_LAB = new THREE.Vector3(-4.5, 1.2, -2.3);   // a step further aside, so the lab's panel and rig both have room
     const teacherGoal = TEACHER_HOME.clone();
     let teacher = null;
     function makeTeacher(id) {
@@ -1359,6 +1360,8 @@
         if (prop) { propHolder.remove(prop.group); prop = null; }
         prop = build();
         prop.base = prop.group.scale.x; prop.grow = 0;
+        // Its size, so that on center stage it can be made big and stood on the floor.
+        prop.box = measureProp(prop);
         prop.group.scale.setScalar(prop.base * 0.3);
         propHolder.add(prop.group);
         propKey = key;
@@ -1367,6 +1370,52 @@
     // The model follows the lesson: each step brings the model for what it says.
     // Nothing here may stop the lesson: a stage piece that fails to build is skipped.
     let labOn = false;
+    // ---- science on center stage ----
+    // A science step's model, or an open lab's rig, leaves the pedestal for the middle
+    // of the stage and grows to fill it, while the teacher steps forward to present it.
+    const SCIENCE = new Set(['atom', 'molecule', 'cell', 'photosynthesis', 'watercycle', 'space', 'gravity', 'rocket', 'circular', 'forces', 'circuit', 'wave', 'matter', 'chain', 'population', 'punnett', 'dna', 'magnet', 'earthlayers', 'energy', 'plant', 'organ']);
+    const PROP_HOME = propHolder.position.clone();
+    const propGoal = { pos: PROP_HOME.clone(), scale: 1 };
+    let bigProp = false;
+    const centerSpot = new THREE.Group();
+    {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.16, depthWrite: false }));
+      disc.rotation.x = -Math.PI / 2;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.5, 2.62, 64), new THREE.MeshBasicMaterial({ color: 0xc4b5fd, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      centerSpot.add(disc, ring); centerSpot.position.set(0, 1.215, -3.9); centerSpot.scale.set(1, 1, 0.62); centerSpot.visible = false;
+      anchor.add(centerSpot);
+    }
+    // The size of a model's solid parts, in its own space (word labels left out).
+    const mInv = new THREE.Matrix4(); const mRel = new THREE.Matrix4(); const bAll = new THREE.Box3(); const bOne = new THREE.Box3();
+    function measureProp(p) {
+      try {
+        p.group.updateMatrixWorld(true);
+        mInv.copy(p.group.matrixWorld).invert();
+        bAll.makeEmpty();
+        p.group.traverse((o) => {
+          if (o.isSprite || !o.geometry || !o.visible) return;
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          if (!o.geometry.boundingBox) return;
+          mRel.multiplyMatrices(mInv, o.matrixWorld);
+          bOne.copy(o.geometry.boundingBox).applyMatrix4(mRel); bAll.union(bOne);
+        });
+        if (bAll.isEmpty() || !Number.isFinite(bAll.min.y)) return null;
+        const k = p.base || 1;
+        return { minY: bAll.min.y * k, h: (bAll.max.y - bAll.min.y) * k, w: Math.max(bAll.max.x - bAll.min.x, bAll.max.z - bAll.min.z) * k, cx: ((bAll.min.x + bAll.max.x) / 2) * k };
+      } catch (_) { return null; }
+    }
+    let measuredAt = 0;
+    function placeProp() {
+      if (!bigProp || !prop) { propGoal.pos.copy(PROP_HOME); propGoal.scale = 1; return; }
+      // A model still loading its parts gets a usual size until they arrive.
+      const b = prop.box || { minY: -0.9, h: 1.8, w: 1.2, cx: 0 };
+      const k = labOn ? Math.max(1.4, Math.min(3.4, 2.8 / Math.max(0.3, b.h), 5.6 / Math.max(0.3, b.w)))
+        : Math.max(1.2, Math.min(4.5, 3.4 / Math.max(0.3, b.h), 5.6 / Math.max(0.3, b.w)));
+      const x = labOn ? -1.3 : 0.5;
+      propGoal.scale = k;
+      propGoal.pos.set(x - b.cx * k, 1.35 - b.minY * k, -3.9);
+    }
     // ---- scenes acted out on center stage (stage-shows.js) ----
     const SH = window.BoardsyShows || null;
     let show = null; let showKey = ''; let showRise = 1;
@@ -1392,18 +1441,31 @@
       }
       // The scene takes the place of the small model on the pedestal.
       propHolder.visible = !show;
-      teacherGoal.copy(show ? TEACHER_SHOW : TEACHER_HOME);
+      stageMode();
+    }
+    // Who stands where: a scene or a big model brings the teacher forward.
+    function stageMode() {
+      const spec = labOn ? null : modelNow();
+      bigProp = !show && (labOn || Boolean(spec && SCIENCE.has(spec.type)));
+      placeProp();
+      centerSpot.visible = bigProp;
+      const front = Boolean(show || bigProp);
+      const was = teacherGoal.x;
+      teacherGoal.copy(front ? (labOn ? TEACHER_LAB : TEACHER_SHOW) : TEACHER_HOME);
       if (show) showAim.set(show.center[0] - TEACHER_SHOW.x, show.center[1] - TEACHER_SHOW.y - 1.4, show.center[2] - TEACHER_SHOW.z);
-      if (view === 'seat') setView('seat');
+      else if (bigProp) showAim.set(propGoal.pos.x - teacherGoal.x, 2.6 - teacherGoal.y - 1.4, -3.9 - teacherGoal.z);
+      // (The camera isn't set up yet on the very first call.)
+      try { if (view === 'seat' && (was !== teacherGoal.x || front)) setView('seat'); } catch (_) {}
     }
     function stepModel() {
       try { stepShow(); } catch (e) { console.warn('[theater] scene', e); }
-      if (labOn) return;
+      if (labOn) { stageMode(); return; }
       const spec = modelNow();
       if (spec && DECOR) { try { setTheme(DECOR.themeOf(spec.type)); } catch (e) { console.warn('[theater] stage', e); } }
-      if (!spec || spec.key === propKey) return;
-      if (spec.type === 'organ' && prop && prop.organ === spec.organ && prop.setFocus) { prop.setFocus(spec.focus); propKey = spec.key; return; }
+      if (!spec || spec.key === propKey) { stageMode(); return; }
+      if (spec.type === 'organ' && prop && prop.organ === spec.organ && prop.setFocus) { prop.setFocus(spec.focus); propKey = spec.key; stageMode(); return; }
       showProp(() => buildModel(THREE, mat, spec), spec.key);
+      stageMode();
     }
     const setProp = stepModel;
     stepModel();
@@ -1420,6 +1482,7 @@
         const root = new THREE.Group(); r.group.position.y = -0.9 - (Number.isFinite(box.min.y) ? box.min.y : -1); root.add(r.group);
         return { group: root, sway: false, update(t, dt) { const v = getVals(); if (v) r.update(v, Math.min(0.05, dt)); } };
       }, `lab:${id}`);
+      stageMode();
     }
     function hideLab() { labOn = false; propKey = ''; stepModel(); }
 
@@ -1693,7 +1756,12 @@
     // in the Model view it circles the 3D model at a distance you pinch or scroll.
     let zoom = 0; let zoomNow = 0;
     const orbit = { yaw: 0, pitch: 0.15, dist: 4, distNow: 4 };
-    const modelCenter = () => { const v = new THREE.Vector3(); propHolder.getWorldPosition(v); return v; };
+    const modelCenter = () => {
+      const v = new THREE.Vector3();
+      // On center stage the model is big: look at its middle, not its feet.
+      if (bigProp && prop) { const b = prop.box || { minY: -0.9, h: 1.8, cx: 0 }; const k = propGoal.scale; return anchor.localToWorld(v.set(propGoal.pos.x + b.cx * k, propGoal.pos.y + (b.minY + b.h / 2) * k, propGoal.pos.z)); }
+      propHolder.getWorldPosition(v); return v;
+    };
     function zoomBy(f) {
       if (view === 'model') { orbit.dist = Math.min(9, Math.max(0.9, orbit.dist / f)); return; }
       zoom = Math.min(0.9, Math.max(-0.7, 1 - (1 - zoom) / f));
@@ -1706,7 +1774,7 @@
       const bc = boardCenter();
       if (v === 'model') {
         const c = modelCenter();
-        if (jump || orbit.fresh !== false) { orbit.yaw = 0; orbit.pitch = 0.15; orbit.dist = 3.6 * anchor.scale.x * (camera.aspect < 1 ? 1.35 : 1); orbit.distNow = orbit.dist; orbit.fresh = false; }
+        if (jump || orbit.fresh !== false) { orbit.yaw = 0; orbit.pitch = 0.15; orbit.dist = 3.6 * anchor.scale.x * (camera.aspect < 1 ? 1.35 : 1) * (bigProp ? Math.max(1, propGoal.scale * 0.9) : 1); orbit.distNow = orbit.dist; orbit.fresh = false; }
         cam.toLook.copy(c);
         cam.toPos.set(c.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist, c.y + Math.sin(orbit.pitch) * orbit.dist, c.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist);
       } else if (v === 'board') {
@@ -1718,11 +1786,13 @@
       } else if (v === 'stage') {
         if (room === 'theater') { cam.toPos.set(2.5, 3.8, 1.4); cam.toLook.set(-2.5, 3.3, -3.8); }
         else { cam.toPos.set(6.5, 2.9, 3.2); cam.toLook.set(-0.5, 2.0, -6); }
-      } else if (v === 'seat' && show && !(live && isStudent())) {
+      } else if (v === 'seat' && (show || bigProp) && !(live && isStudent())) {
         // A scene on center stage: the teacher close at the front, the scene behind, the board above.
+        // With a lab open, the view leans left so the lab's panel doesn't cover the rig.
         const tall = camera.aspect < 1;
-        cam.toPos.copy(anchor.localToWorld(tall ? new THREE.Vector3(-1.9, 4.9, 5.9) : new THREE.Vector3(-0.7, 4.6, 2.7)));
-        cam.toLook.copy(anchor.localToWorld(tall ? new THREE.Vector3(-1.5, 2.45, -3.9) : new THREE.Vector3(-0.3, 1.85, -3.8)));
+        const dx = labOn && !tall ? -1.1 : 0;
+        cam.toPos.copy(anchor.localToWorld(tall ? new THREE.Vector3(-1.9, 4.9, 5.9) : new THREE.Vector3(-0.7 + dx, 4.6, 2.7)));
+        cam.toLook.copy(anchor.localToWorld(tall ? new THREE.Vector3(-1.5, 2.45, -3.9) : new THREE.Vector3(-0.3 + dx, 1.85, -3.8)));
       } else if (room === 'theater') {
         const s = live && isStudent() && live.seat != null ? SEATS[live.seat % SEATS.length] : { x: 0, y: ROW_Y(2), z: ROW_Z(2) };
         cam.toPos.set(s.x, s.y + 1.75, s.z); cam.toLook.set(0, 4.1, -6.5);
@@ -1849,13 +1919,25 @@
         // Walking to the front for a scene, and back.
         const tp = teacher.group.position;
         if (tp.distanceToSquared(teacherGoal) > 1e-4) tp.lerp(teacherGoal, Math.min(1, dt * 2.2));
-        teacher.update(t, dt, talking, mouth, { shape: vis ? lips : null, aim: show ? showAim : null });
+        teacher.update(t, dt, talking, mouth, { shape: vis ? lips : null, aim: show || bigProp ? showAim : null });
       }
       if (show) {
         if (showRise < 1) { showRise = Math.min(1, showRise + dt * 1.6); const e = 1 - Math.pow(1 - showRise, 3); show.group.position.y = -2.2 * (1 - e); }
         try { show.update(t, dt); } catch (e) { console.warn('[theater] scene', e); anchor.remove(show.group); show = null; propHolder.visible = true; }
       }
 
+      // A model that loads its parts later (like the heart) is measured again as they come.
+      if (bigProp && prop && t - measuredAt > 1) {
+        measuredAt = t;
+        const nb = measureProp(prop);
+        if (nb && (!prop.box || Math.abs(nb.h - prop.box.h) > 0.05 || Math.abs(nb.w - prop.box.w) > 0.05)) { prop.box = nb; placeProp(); }
+      }
+      // The model glides between the pedestal and center stage.
+      if (propHolder.position.distanceToSquared(propGoal.pos) > 1e-5 || Math.abs(propHolder.scale.x - propGoal.scale) > 1e-3) {
+        const f = Math.min(1, dt * 3);
+        propHolder.position.lerp(propGoal.pos, f);
+        propHolder.scale.setScalar(propHolder.scale.x + (propGoal.scale - propHolder.scale.x) * f);
+      }
       if (prop) {
         // Grows in when it changes. Flat models sway gently and keep facing the class,
         // so nothing reads backwards; the rest move themselves (slowly).
@@ -1884,7 +1966,7 @@
     draw();   // one frame now, so a device that can't draw falls back straight away
     requestAnimationFrame(frame);
 
-    return { resize, get show() { return show ? show.id : ''; }, get teacherAt() { return teacher ? teacher.group.position.clone() : null; }, setProp, stepModel, setView, showLab, hideLab, applyRoom, paintKids, paintTags, celebrate, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; }, get kids() { return kids; }, get confettiAlive() { return confetti.userData.alive || 0; }, get beamsOn() { return beams.filter((b) => b.visible).length; } };
+    return { resize, get show() { return show ? show.id : ''; }, get bigProp() { return bigProp; }, get propInfo() { return { box: prop && prop.box, base: prop && prop.base, goal: propGoal.scale }; }, get propAt() { return propHolder.position.clone(); }, get teacherAt() { return teacher ? teacher.group.position.clone() : null; }, setProp, stepModel, setView, showLab, hideLab, applyRoom, paintKids, paintTags, celebrate, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; }, get kids() { return kids; }, get confettiAlive() { return confetti.userData.alive || 0; }, get beamsOn() { return beams.filter((b) => b.visible).length; } };
   }
 
   // Athena in 3D: the same owl as the 3D school, with a beak that moves.
