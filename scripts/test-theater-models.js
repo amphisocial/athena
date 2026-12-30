@@ -24,6 +24,7 @@ const corpus = [
   ['The sun heats the lake and the water evaporates.', 'watercycle'],
   ['Cross Bb x bb to see the offspring.', 'punnett'],
   ['A 10 N push to the right and 4 N of friction to the left.', 'forces'],
+  ['A car going round a circular track needs a centripetal force toward the center.', 'circular'],
   ['x > 3 means every number bigger than 3.', 'numberline'],
   ['The points (2, 3) and (4, 7) give a slope of 2.', 'points'],
   ['The mean of 3, 5, 7, 7, 9 is 6.2.', 'bars'],
@@ -147,6 +148,32 @@ samples.forEach(({ t, s }) => {
   let err = null; try { const m = M.build(THREE, mat, s); m.update && m.update(1.5, 0.016); } catch (e) { err = e.message; }
   ok(`builds ${t}`, !err, err);
 });
+
+
+// Shows acted out on the stage: the step's words pick the scene.
+const SH = require('../public/stage-shows.js');
+[
+  ['The car brakes hard and skids to a stop: friction from the road slows it.', 'friction'],
+  ['Brake on ice and the car slides a long way.', 'friction'],
+  ['In uniform circular motion a centripetal force points to the center.', 'circular'],
+  ['Going round a bend you feel pushed outward, a centrifugal feeling.', 'circular'],
+  ['The planets orbit the Sun in our solar system.', 'solar'],
+  ['A 10 N push moves the box.', ''],
+  ['3/4 of the pizza is left.', '']
+].forEach(([text, want]) => ok(`show for "${text.slice(0, 40)}"`, SH.pick(null, text) === want, SH.pick(null, text)));
+ok('a circular motion topic picks the race track', SH.pickTopic('Uniform circular motion') === 'circular');
+ok('ice gives the two-lane friction run', SH.optionsFor('friction', 'brake on ice').ice === true);
+ok('a planet named gets the spotlight', SH.optionsFor('solar', 'Mars is the red planet').focus === 'mars');
+ok('circular motion gets its own model', typeOf('Centripetal force keeps the car on the round track.') === 'circular');
+try {
+  const THREE = require('/home/user/vendor/package/build/three.min.js');
+  ['friction', 'circular', 'solar'].forEach((id) => {
+    const sh = SH.build(THREE, id, {});
+    let threw = null;
+    try { for (let i = 0; i < 400; i += 1) sh.update(i * 0.05, 0.05); } catch (e) { threw = e; }
+    ok(`the ${id} show builds and runs`, sh && sh.group && !threw, threw && threw.message);
+  });
+} catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
 
 // A three.js object's position, rotation and scale can only be set, never replaced:
 // Object.assign(mesh, { position }) throws, and on a phone that stopped every

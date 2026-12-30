@@ -391,6 +391,31 @@
   function wakeAudio() {
     try { const AC = window.AudioContext || window.webkitAudioContext; if (!actx && AC) actx = new AC(); if (actx && actx.state === 'suspended') actx.resume(); } catch (_) {}
   }
+  // A tyre screech when a car brakes hard on the stage: noise through a narrow filter
+  // that slides down in pitch as the car slows.
+  function showSound(name) {
+    if (name !== 'brake' && name !== 'skid') return;
+    if (!actx || actx.state !== 'running' || (Owl.isMuted && Owl.isMuted())) return;
+    try {
+      const dur = name === 'brake' ? 1.1 : 0.7;
+      const len = Math.floor(actx.sampleRate * dur);
+      const buf = actx.createBuffer(1, len, actx.sampleRate); const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i += 1) d[i] = Math.random() * 2 - 1;
+      const src = actx.createBufferSource(); src.buffer = buf;
+      const now = actx.currentTime;
+      const gain = actx.createGain();
+      gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(0.22, now + 0.05);
+      gain.gain.setValueAtTime(0.22, now + dur * 0.6); gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      [[3400, 2100], [1700, 1150]].forEach(([a, b], i) => {
+        const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 14;
+        f.frequency.setValueAtTime(a, now); f.frequency.exponentialRampToValueAtTime(b, now + dur);
+        const g2 = actx.createGain(); g2.gain.value = i ? 0.6 : 1;
+        src.connect(f); f.connect(g2); g2.connect(gain);
+      });
+      gain.connect(actx.destination);
+      src.start(now); src.stop(now + dur);
+    } catch (_) {}
+  }
   // Claps made from short bursts of noise: a few for one clap, a round of applause for many.
   function clapSound(power) {
     if (!actx || (Owl.isMuted && Owl.isMuted())) return;
@@ -471,6 +496,8 @@
     $('#handBtn').title = up ? 'Put your hand down' : 'Raise your hand';
     $('#topicsBtn').disabled = Boolean(live);
     $('#topicsBtn').title = live ? 'End the live class to change topic' : '';
+    if (live && sideIsOpen()) setSide(false, true);
+    paintSide();
     $('#liveBtn').hidden = student;
     $('#liveBtn').textContent = isHost() ? 'Class code' : canHost() ? 'Live class' : 'Join a class';
     const pill = $('#livePill');
@@ -1267,6 +1294,9 @@
 
     // The teacher stands on the stage (its top is at 1.2), left of the board.
     const TEACHER_HOME = new THREE.Vector3(-5.8, 1.2, -3.8);
+    // While a scene plays on center stage, the teacher steps to the front to present it.
+    const TEACHER_SHOW = new THREE.Vector3(-3.4, 1.2, -1.55);
+    const teacherGoal = TEACHER_HOME.clone();
     let teacher = null;
     function makeTeacher(id) {
       if (AV) return AV.build(THREE, mat, id, makeOwl);
@@ -1279,7 +1309,7 @@
       if (teacher) anchor.remove(teacher.group);
       teacher = next;
       teacher.group.scale.setScalar(teacher.scale || 1);
-      teacher.group.position.copy(TEACHER_HOME);
+      teacher.group.position.copy(teacherGoal);
       anchor.add(teacher.group);
     }
     setAvatar(curAv().avatar);
@@ -1337,7 +1367,37 @@
     // The model follows the lesson: each step brings the model for what it says.
     // Nothing here may stop the lesson: a stage piece that fails to build is skipped.
     let labOn = false;
+    // ---- scenes acted out on center stage (stage-shows.js) ----
+    const SH = window.BoardsyShows || null;
+    let show = null; let showKey = ''; let showRise = 1;
+    const showAim = new THREE.Vector3();
+    function disposeShow(o) {
+      o.group.traverse((m) => {
+        if (m.geometry) m.geometry.dispose();
+        const ms = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
+        ms.forEach((x) => { if (x.map) x.map.dispose(); x.dispose(); });
+      });
+    }
+    function stepShow() {
+      const want = labOn ? null : showNow();
+      const key = want ? `${want.id}|${JSON.stringify(want.opts)}` : '';
+      if (key === showKey) return;
+      showKey = key;
+      if (show) { anchor.remove(show.group); try { disposeShow(show); } catch (_) {} show = null; }
+      if (want) {
+        try {
+          show = SH.build(THREE, want.id, Object.assign({ on: showSound }, want.opts));
+          if (show) { anchor.add(show.group); showRise = 0; show.group.position.y = -2.2; }
+        } catch (e) { show = null; console.warn('[theater] scene', e); }
+      }
+      // The scene takes the place of the small model on the pedestal.
+      propHolder.visible = !show;
+      teacherGoal.copy(show ? TEACHER_SHOW : TEACHER_HOME);
+      if (show) showAim.set(show.center[0] - TEACHER_SHOW.x, show.center[1] - TEACHER_SHOW.y - 1.4, show.center[2] - TEACHER_SHOW.z);
+      if (view === 'seat') setView('seat');
+    }
     function stepModel() {
+      try { stepShow(); } catch (e) { console.warn('[theater] scene', e); }
       if (labOn) return;
       const spec = modelNow();
       if (spec && DECOR) { try { setTheme(DECOR.themeOf(spec.type)); } catch (e) { console.warn('[theater] stage', e); } }
@@ -1658,6 +1718,11 @@
       } else if (v === 'stage') {
         if (room === 'theater') { cam.toPos.set(2.5, 3.8, 1.4); cam.toLook.set(-2.5, 3.3, -3.8); }
         else { cam.toPos.set(6.5, 2.9, 3.2); cam.toLook.set(-0.5, 2.0, -6); }
+      } else if (v === 'seat' && show && !(live && isStudent())) {
+        // A scene on center stage: the teacher close at the front, the scene behind, the board above.
+        const tall = camera.aspect < 1;
+        cam.toPos.copy(anchor.localToWorld(tall ? new THREE.Vector3(-1.9, 4.9, 5.9) : new THREE.Vector3(-0.7, 4.6, 2.7)));
+        cam.toLook.copy(anchor.localToWorld(tall ? new THREE.Vector3(-1.5, 2.45, -3.9) : new THREE.Vector3(-0.3, 1.85, -3.8)));
       } else if (room === 'theater') {
         const s = live && isStudent() && live.seat != null ? SEATS[live.seat % SEATS.length] : { x: 0, y: ROW_Y(2), z: ROW_Z(2) };
         cam.toPos.set(s.x, s.y + 1.75, s.z); cam.toLook.set(0, 4.1, -6.5);
@@ -1669,7 +1734,9 @@
     }
 
     function resize() {
-      const w = window.innerWidth; const h = window.innerHeight;
+      // The stage fills its box, which is narrower while the topics panel is docked.
+      const box = canvas.parentElement;
+      const w = (box && box.clientWidth) || window.innerWidth; const h = (box && box.clientHeight) || window.innerHeight;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.fov = w < h ? 72 : 58;
@@ -1677,6 +1744,7 @@
       setView(view, false);
     }
     window.addEventListener('resize', resize);
+    if (window.ResizeObserver && canvas.parentElement) new ResizeObserver(() => resize()).observe(canvas.parentElement);
     resize();
     applyRoom();
     setView('seat', true);
@@ -1730,6 +1798,7 @@
 
     // ---- every frame ----
     const clock = new THREE.Clock();
+    const lips = { open: 0, wide: 0, round: 0 };
     const dir = new THREE.Vector3();
     const target = new THREE.Vector3();
     const yAxis = new THREE.Vector3(0, 1, 0);
@@ -1772,8 +1841,19 @@
 
       // The teacher: lips move with the voice, and they turn to point at the board with the stick.
       if (teacher) {
-        const mouth = talking ? (Owl.mouth ? Owl.mouth(t) : Math.abs(Math.sin(t * 16))) : 0;
-        teacher.update(t, dt, talking, mouth);
+        // Lip shapes from the words being said (open, wide for "ee", round for "oo").
+        const vis = talking && Owl.viseme ? Owl.viseme(t) : null;
+        if (vis) { lips.open += (vis.open - lips.open) * Math.min(1, dt * 22); lips.wide += (vis.wide - lips.wide) * Math.min(1, dt * 18); lips.round += (vis.round - lips.round) * Math.min(1, dt * 18); }
+        else { lips.open *= 0.8; lips.wide *= 0.9; lips.round *= 0.9; }
+        const mouth = talking ? (vis ? lips.open : (Owl.mouth ? Owl.mouth(t) : Math.abs(Math.sin(t * 16)))) : 0;
+        // Walking to the front for a scene, and back.
+        const tp = teacher.group.position;
+        if (tp.distanceToSquared(teacherGoal) > 1e-4) tp.lerp(teacherGoal, Math.min(1, dt * 2.2));
+        teacher.update(t, dt, talking, mouth, { shape: vis ? lips : null, aim: show ? showAim : null });
+      }
+      if (show) {
+        if (showRise < 1) { showRise = Math.min(1, showRise + dt * 1.6); const e = 1 - Math.pow(1 - showRise, 3); show.group.position.y = -2.2 * (1 - e); }
+        try { show.update(t, dt); } catch (e) { console.warn('[theater] scene', e); anchor.remove(show.group); show = null; propHolder.visible = true; }
       }
 
       if (prop) {
@@ -1804,7 +1884,7 @@
     draw();   // one frame now, so a device that can't draw falls back straight away
     requestAnimationFrame(frame);
 
-    return { setProp, stepModel, setView, showLab, hideLab, applyRoom, paintKids, paintTags, celebrate, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; }, get kids() { return kids; }, get confettiAlive() { return confetti.userData.alive || 0; }, get beamsOn() { return beams.filter((b) => b.visible).length; } };
+    return { resize, get show() { return show ? show.id : ''; }, get teacherAt() { return teacher ? teacher.group.position.clone() : null; }, setProp, stepModel, setView, showLab, hideLab, applyRoom, paintKids, paintTags, celebrate, floatEmoji, setAvatar, get propKey() { return propKey; }, get view() { return view; }, onFail(fn) { onFail = fn; }, stop() { dead = true; }, get kids() { return kids; }, get confettiAlive() { return confetti.userData.alive || 0; }, get beamsOn() { return beams.filter((b) => b.visible).length; } };
   }
 
   // Athena in 3D: the same owl as the 3D school, with a beak that moves.
@@ -1844,6 +1924,21 @@
   // step's own words, the model the lesson asked for, or the topic) and builds it.
   const TMod = window.TheaterModels || null;
   const mathOf = TMod ? TMod.mathOf : () => null;
+  // A scene for center stage when this step (or the topic) is one of the shows.
+  function showNow() {
+    const SHW = window.BoardsyShows;
+    if (!SHW || !T.lesson) return null;
+    if (T.step < 0 || T.step >= nBeats()) return null;
+    const spec = modelNow();
+    const b = (T.lesson.beats || [])[T.step] || {};
+    // Lessons in Spanish or French keep the English topic name for picking models.
+    const words = [b.sayEn || b.say, b.boardEn || b.board].filter(Boolean).join(' ');
+    const topicWords = T.topic ? [T.topic.titleEn || T.topic.title].join(' ') : '';
+    let id = SHW.pick(spec, words);
+    let from = words;
+    if (!id && topicWords) { id = SHW.pickTopic(topicWords); from = `${topicWords} ${words}`; }
+    return id ? { id, opts: SHW.optionsFor(id, from, spec) } : null;
+  }
   function modelNow() {
     if (!TMod) return null;
     if (!T.lesson && !T.topic) return { key: 'welcome', type: 'welcome' };
@@ -2202,8 +2297,129 @@
     } catch (_) { box.innerHTML = '<p class="th-small">Topics didn\'t load. Check your connection and try again.</p>'; }
   }
 
+  // ---- the topics panel down the left ----------------------------------------------------
+  // Grade, subject and topics stay one tap away, and the topic on stage lists its
+  // steps: tap one to jump there, and the ones already seen get a tick.
+  const SIDE_KEY = 'boardsy.side.v1';
+  const sideTopics = new Map();
+  let sideKey = '';
+  const sideSeen = { id: '', steps: new Set() };
+  const sideWide = () => window.innerWidth >= 900;
+  const sideIsOpen = () => document.body.classList.contains('side-on');
+  function setSide(on, quiet) {
+    const open = Boolean(on) && !live;
+    document.body.classList.toggle('side-on', open);
+    $('#topicsBtn').setAttribute('aria-expanded', String(open));
+    $('#sideShade').hidden = !open || sideWide();
+    if (!quiet && sideWide()) { try { localStorage.setItem(SIDE_KEY, open ? '1' : '0'); } catch (_) {} }
+    if (open) paintSide();
+    if (scene3d && scene3d.resize) setTimeout(() => { try { scene3d.resize(); } catch (_) {} }, 0);
+  }
+  function sideStart() {
+    let saved = null;
+    try { saved = localStorage.getItem(SIDE_KEY); } catch (_) {}
+    return sideWide() && saved !== '0';
+  }
+  function sideTopicList(g, sub) {
+    const k = `${g}|${sub}`;
+    if (!sideTopics.has(k)) {
+      sideTopics.set(k, fetch(`/api/learning/topics?grade=${g}&subject=${sub}`, { credentials: 'same-origin' })
+        .then((r) => { if (!r.ok) throw new Error('topics'); return r.json(); })
+        .then((d) => d.strands || [])
+        .catch((e) => { sideTopics.delete(k); throw e; }));
+    }
+    return sideTopics.get(k);
+  }
+  function sideSteps() {
+    if (!T.lesson) return [];
+    const list = (T.lesson.beats || []).map((b, i) => ({ i, text: (b && b.board) || `Step ${i + 1}` }));
+    if (hasCheck()) list.push({ i: nBeats(), text: 'Quick check' });
+    return list;
+  }
+  function markSide() {
+    const id = T.topic ? T.topic.id : '';
+    if (sideSeen.id !== id) { sideSeen.id = id; sideSeen.steps = new Set(); }
+    if (T.lesson && T.step >= 0) sideSeen.steps.add(T.step);
+    const locked = isStudent();
+    $$('#sideNow [data-step]').forEach((b) => {
+      const i = Number(b.dataset.step);
+      const here = !T.answer && i === T.step;
+      if (here) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+      b.classList.toggle('is-done', !here && sideSeen.steps.has(i));
+      b.disabled = locked;
+    });
+  }
+  async function paintSide() {
+    if (!$('#side')) return;
+    if (!sideIsOpen()) { markSide(); return; }
+    pickGrade = pickGrade || Number(T.topic && T.topic.grade) || Number(profile.grade) || 7;
+    pickSubject = SUBJ.normalize(pickSubject, pickGrade);
+    const id = T.topic ? T.topic.id : '';
+    const key = `${pickGrade}|${pickSubject}|${id}|${nBeats()}|${hasCheck()}`;
+    if (key !== sideKey) {
+      sideKey = key;
+      $('#sideGrade').innerHTML = [5, 6, 7, 8, 9, 10, 11, 12].map((g) => `<option value="${g}"${g === pickGrade ? ' selected' : ''}>${g}</option>`).join('');
+      $('#sideSubj').innerHTML = SUBJ.forGrade(pickGrade).map((x) =>
+        `<button type="button" role="tab" data-subject="${x}" aria-selected="${x === pickSubject}">${esc(SUBJ.label(x))}</button>`).join('');
+      const steps = sideSteps();
+      $('#sideNow').hidden = !T.topic;
+      $('#sideNow').innerHTML = T.topic ? `<small>On stage</small><b>${esc(T.topic.title)}</b>${steps.length ? `<ol class="th-side-steps">${steps.map((x) =>
+        `<li><button type="button" data-step="${x.i}"><span class="th-side-n"><span>${x.i < nBeats() ? x.i + 1 : '?'}</span></span><span>${esc(x.text)}</span></button></li>`).join('')}</ol>` : ''}` : '';
+      const box = $('#sideList');
+      const want = `${pickGrade}|${pickSubject}`;
+      if (box.dataset.for !== want) { box.dataset.for = want; box.innerHTML = '<p class="th-small">Loading topics…</p>'; }
+      try {
+        const strands = await sideTopicList(pickGrade, pickSubject);
+        if (`${pickGrade}|${pickSubject}` !== want) return;   // the grade or subject changed while this loaded
+        box.innerHTML = strands.length ? strands.map((st) => `<h4>${esc(st.strand)}</h4>${st.topics.map((t) =>
+          `<button type="button" data-topic="${esc(t.id)}" aria-current="${t.id === id}">${esc(t.title)}</button>`).join('')}`).join('')
+          : `<p class="th-small">No ${esc(SUBJ.describe(pickSubject))} topics for grade ${pickGrade} yet.</p>`;
+      } catch (_) {
+        if (`${pickGrade}|${pickSubject}` !== want) return;
+        box.dataset.for = ''; sideKey = '';
+        box.innerHTML = '<p class="th-small">Topics didn\'t load. Check your connection and try again.</p>';
+      }
+    }
+    markSide();
+  }
+  function toggleSide() {
+    if (live) return;
+    if (!sideIsOpen() && T.topic) {
+      if (T.topic.grade) pickGrade = Number(T.topic.grade);
+      if (T.topic.subject) pickSubject = T.topic.subject;
+    }
+    setSide(!sideIsOpen());
+  }
+  function openSideFresh() {
+    if (live) return;
+    if (T.topic && T.topic.grade) pickGrade = Number(T.topic.grade);
+    if (T.topic && T.topic.subject) pickSubject = T.topic.subject;
+    setSide(true, true);
+  }
+
+  // ---- full screen -------------------------------------------------------------------------
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function paintFull() {
+    const on = Boolean(fsEl());
+    const b = $('#fullBtn');
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+    b.title = on ? 'Exit full screen' : 'Full screen';
+  }
+  function toggleFull() {
+    const d = document.documentElement;
+    try {
+      if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else {
+        const p = (d.requestFullscreen || d.webkitRequestFullscreen).call(d);
+        if (p && p.catch) p.catch(() => toast("This browser won't go full screen here."));
+      }
+    } catch (_) { toast("This browser won't go full screen here."); }
+  }
+
   function chooseTopic(id) {
     closeSheet('#topicSheet');
+    if (!sideWide() && sideIsOpen()) setSide(false, true);
     const u = new URL(location.href); u.search = ''; u.searchParams.set('t', id);
     history.replaceState({}, '', u.pathname + u.search);
     loadTopic(id);
@@ -2267,7 +2483,7 @@
     $('#labBody').addEventListener('click', labClick);
     $('#labBody').addEventListener('input', labInput);
     $('#againBtn').addEventListener('click', restart);
-    $('#newTopicBtn').addEventListener('click', openTopicsFresh);
+    $('#newTopicBtn').addEventListener('click', openSideFresh);
     $('#avatarBtn').addEventListener('click', openAvatars);
     $('#avatarList').addEventListener('click', (e) => { const b = e.target.closest('[data-avatar]'); if (b) chooseAvatar(b.dataset.avatar, true); });
     $('#accentSel').addEventListener('change', () => { mine.accent = $('#accentSel').value; saveAvatar(); applyAvatar(); hello(); });
@@ -2298,7 +2514,27 @@
       const to = v === 'teacher' ? 'teacher' : v === 'athena' ? 'athena' : talk.to;
       submitQuestion($('#askInput').value.trim(), to);
     });
-    $('#topicsBtn').addEventListener('click', openTopicsFresh);
+    $('#topicsBtn').addEventListener('click', toggleSide);
+    $('#sideClose').addEventListener('click', () => setSide(false));
+    $('#sideShade').addEventListener('click', () => setSide(false));
+    $('#sideGrade').addEventListener('change', () => { pickGrade = Number($('#sideGrade').value); paintSide(); });
+    $('#sideSubj').addEventListener('click', (e) => { const b = e.target.closest('button[data-subject]'); if (!b) return; pickSubject = b.dataset.subject; paintSide(); });
+    $('#sideList').addEventListener('click', (e) => { const b = e.target.closest('[data-topic]'); if (b) chooseTopic(b.dataset.topic); });
+    $('#sideNow').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-step]');
+      if (!b || b.disabled || !T.lesson || isStudent()) return;
+      T.answer = null;
+      go(Number(b.dataset.step));
+      if (!sideWide()) setSide(false, true);
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sideIsOpen() && !sideWide() && !document.querySelector('dialog[open]')) setSide(false, true); });
+    window.addEventListener('resize', () => { $('#sideShade').hidden = !sideIsOpen() || sideWide(); });
+    if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+      $('#fullBtn').hidden = false;
+      $('#fullBtn').addEventListener('click', toggleFull);
+      document.addEventListener('fullscreenchange', paintFull);
+      document.addEventListener('webkitfullscreenchange', paintFull);
+    }
     $('#gradeSel').addEventListener('change', () => { pickGrade = Number($('#gradeSel').value); openTopics(); });
     $('#topicSheet .th-seg').addEventListener('click', (e) => { const b = e.target.closest('button[data-subject]'); if (!b) return; pickSubject = b.dataset.subject; openTopics(); });
     $('#topicList').addEventListener('click', (e) => { const b = e.target.closest('[data-topic]'); if (b) chooseTopic(b.dataset.topic); });
@@ -2474,9 +2710,10 @@
       if (ok && ask) askAthena(ask.slice(0, 500));
     });
   } else {
-    openTopics();
+    setSide(true, true);
   }
+  if (!joinCode && !qs.has('join') && t && sideStart()) setSide(true, true);
 
   // For tests.
-  window.__theater = { T, pickGuess, openLab, closeLab, get lab() { return LAB; }, cheerFor, myHandUp, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, retryTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, get scene() { return scene3d; }, follow };
+  window.__theater = { T, setSide, paintSide, get sideOpen() { return sideIsOpen(); }, pickGuess, openLab, closeLab, get lab() { return LAB; }, cheerFor, myHandUp, go, play, pause, reveal, next, pickChoice, restart, chooseAvatar, checkInfo, textFor, get avatar() { return curAv(); }, mathOf, modelNow, get propKey() { return scene3d ? scene3d.propKey : ''; }, askAthena, loadTopic, retryTopic, get live() { return live; }, get room() { return room; }, get strokes() { return strokes; }, get has3D() { return Boolean(scene3d); }, get scene() { return scene3d; }, follow };
 })();

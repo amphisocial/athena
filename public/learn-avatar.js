@@ -20,6 +20,7 @@
  *                             and mood pick the lifelike voice and its manner
  *   hasLang('en-GB'), voiceInfo()                    what this device's voices can do
  *   mouth(t)                  how open the mouth is now (0..1), for lip movement
+ *   viseme()                  the lip shape now, { open, wide, round }, from the words being said
  */
 (function () {
   'use strict';
@@ -139,6 +140,35 @@
     const wobble = 0.55 + 0.45 * Math.sin(t * 17) * Math.sin(t * 5.3);
     if (since < 0.35) return Math.max(0.15, (1 - since / 0.35) * 0.9 + wobble * 0.25);
     return Math.max(0.08, wobble * 0.8);
+  }
+
+  // Lip shapes from the words: where the voice is in the line, and the letters there.
+  // { open, wide, round } from 0 to 1: "ah" opens wide, "ee" stretches, "oo" rounds,
+  // and m, b and p close the lips.
+  let say = null;   // { text, t0, at, atT, end, cps, el }
+  const SHAPE = (c) => {
+    if (/[aáà]/.test(c)) return [0.95, 0.35, 0];
+    if (/[eéèê]/.test(c)) return [0.55, 0.85, 0];
+    if (/[iíyï]/.test(c)) return [0.38, 1, 0];
+    if (/[oóô]/.test(c)) return [0.7, 0, 0.9];
+    if (/[uúüwq]/.test(c)) return [0.35, 0, 1];
+    if (/[mbp]/.test(c)) return [0, 0.15, 0.1];
+    if (/[fv]/.test(c)) return [0.12, 0.45, 0];
+    if (/[a-zñç0-9]/.test(c)) return [0.3, 0.4, 0.1];
+    return [0.04, 0.2, 0];
+  };
+  function sayAt(text, el, cps) { say = { text: String(text || '').toLowerCase(), t0: performance.now(), at: null, atT: 0, end: 0, cps: cps || 13, el: el || null }; }
+  function viseme() {
+    if (!current || current.gap || !say || !say.text) return null;
+    const L = say.text.length; const now = performance.now();
+    let idx;
+    if (say.el && say.el.duration > 0 && isFinite(say.el.duration) && !say.el.paused) idx = (say.el.currentTime / say.el.duration) * L;
+    else if (say.at != null) idx = Math.min(say.end, say.at + ((now - say.atT) / 1000) * say.cps);
+    else idx = ((now - say.t0) / 1000) * say.cps % (L + 6);
+    const i = Math.floor(idx); const f = idx - i;
+    const a = SHAPE(say.text[i] || ' '); const b = SHAPE(say.text[i + 1] || ' ');
+    const k = f * f * (3 - 2 * f);
+    return { open: a[0] + (b[0] - a[0]) * k, wide: a[1] + (b[1] - a[1]) * k, round: a[2] + (b[2] - a[2]) * k };
   }
 
   function owls() { return Array.prototype.slice.call(document.querySelectorAll('[data-owl]')); }
@@ -286,6 +316,7 @@
       };
       if (muted || (!synth && !neuralFor())) {
         // No voice: animate the beak for a reading-length moment.
+        sayAt(line, null, line.length / Math.max(1, readMs(line) / 1000));
         me.timer = setTimeout(finish, readMs(line));
         return;
       }
@@ -330,10 +361,13 @@
           if (style.gender === 'f' && vg === 'm') pitch = Math.max(pitch, 1.3);
         }
         u.rate = pr.rate; u.pitch = Math.max(0.1, Math.min(2, pitch));
-        u.onboundary = () => { lastWord = performance.now(); };
+        u.onboundary = (e) => {
+          lastWord = performance.now();
+          if (say && e && typeof e.charIndex === 'number') { say.at = e.charIndex; say.atT = lastWord; const sp = say.text.indexOf(' ', e.charIndex); say.end = sp < 0 ? say.text.length : sp + 0.5; }
+        };
         let done = false;
         const end = () => { if (done) return; done = true; after(); };
-        u.onstart = () => { started = true; lastWord = performance.now(); if (blockedLine === line) blockedLine = null; hideTapHint(); };
+        u.onstart = () => { started = true; lastWord = performance.now(); sayAt(ch.text, null, 13 * (u.rate || 1)); if (blockedLine === line) blockedLine = null; hideTapHint(); };
         u.onend = end;
         u.onerror = (e) => {
           // Blocked until a tap: keep the line, show the hint, still pace the lesson.
@@ -355,11 +389,12 @@
       };
 
       // ---- the lifelike voice: fetch each piece, play it, fetch the next meanwhile ----
-      const clips = [];
+      const clips = []; const clipText = [];
       const clip = (k) => {
         if (!clips[k]) {
           const max = 190;
           const pieces = SP() ? SP().fit(parts[k].text, max) : [parts[k].text.slice(0, max)];
+          clipText[k] = pieces;
           clips[k] = Promise.all(pieces.map(fetchClip));
           clips[k].catch(() => {});
         }
@@ -379,6 +414,7 @@
             el.onended = () => { URL.revokeObjectURL(url); me.url = null; one(); };
             el.onerror = () => { URL.revokeObjectURL(url); me.url = null; fail(k, after); };
             el.src = url;
+            sayAt((clipText[k] || [])[j - 1] || parts[k].text, el, 14);
             const talkTick = setInterval(() => { if (!alive() || el.paused) { clearInterval(talkTick); return; } lastWord = performance.now(); }, 140);
             const p = el.play();
             if (p && p.catch) p.catch((e) => { clearInterval(talkTick); if (e && e.name === 'NotAllowedError' && !unlocked) { blockedLine = line; showTapHint(); } fail(k, after); });
@@ -408,5 +444,5 @@
     if (muted) { blockedLine = null; hideTapHint(); }
   }
 
-  window.AthenaAvatar = { mountAll, speak, stop, setMuted, isMuted: () => muted, mood, hasVoice: () => !!synth, setStyle, hasLang, voiceInfo, mouth };
+  window.AthenaAvatar = { mountAll, speak, stop, setMuted, isMuted: () => muted, mood, hasVoice: () => !!synth, setStyle, hasLang, voiceInfo, mouth, viseme };
 })();
